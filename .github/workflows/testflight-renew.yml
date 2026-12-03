@@ -7,6 +7,7 @@
 #   ASC_KEY_ID       密钥 ID
 #   ASC_ISSUER_ID    Issuer ID
 name: TestFlight renew
+# Runners: 默认用自托管的 build Mac；仓库变量 USE_HOSTED_RUNNERS=true 时切回 GitHub 托管 runner。
 
 on:
   schedule:
@@ -29,7 +30,7 @@ env:
 
 jobs:
   renew:
-    runs-on: macos-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-latest' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -37,12 +38,14 @@ jobs:
       - name: 选最新 Xcode
         run: |
           latest=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$latest"
+          # DEVELOPER_DIR instead of sudo xcode-select: no machine-wide change on the self-hosted build Mac.
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          export DEVELOPER_DIR="$latest/Contents/Developer"
           xcodebuild -version
 
       - name: 安装 xcodegen 与 cryptography
         run: |
-          brew install xcodegen
+          command -v xcodegen >/dev/null || brew install xcodegen
           python3 -c 'import cryptography' 2>/dev/null || python3 -m pip install --user cryptography --break-system-packages
 
       - name: 写入 ASC 密钥
@@ -64,11 +67,16 @@ jobs:
       - name: 保留日志
         if: always()
         uses: actions/upload-artifact@v4
+        # 只是方便查看；这个账号的 artifact 存储可能不可用
+        continue-on-error: true
         with:
           name: testflight-logs
           path: build/testflight/*.log*
           if-no-files-found: ignore
 
+      # 自托管的 build Mac 上 ~ 是真实用户目录：只删这次写进去的那把密钥
       - name: 清理密钥
         if: always()
-        run: rm -rf ~/.appstoreconnect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: rm -f ~/.appstoreconnect/private_keys/"AuthKey_${ASC_KEY_ID}.p8"
