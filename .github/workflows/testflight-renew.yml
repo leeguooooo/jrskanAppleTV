@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 # TestFlight 构建 90 天过期；每周查一次到期日，快到期才重新归档上传。
 # 归档不签名，导出阶段用 App Store Connect API 密钥云端签名，runner 上不需要证书。
 #
@@ -30,7 +31,7 @@ env:
 
 jobs:
   renew:
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'macos-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'macos-latest' || fromJSON('["self-hosted","build"]') }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
