@@ -17,30 +17,37 @@ final class PrivacyGateTests: XCTestCase {
         XCTAssertEqual(preference.choice, false)
     }
 
-    func testOnlyContinuousSingleViewerReveals() {
+    func testSingleViewerNeverRevealsWithoutClick() {
         for count in [-1, 0, 2, 3] {
             var gate = PrivacyGate()
+            gate.resume(at: 0)
             XCTAssertTrue(gate.covered)
-            for step in 0..<8 {
-                gate.observe(1, at: Double(step) / 4)
+            gate.observe(1, at: 0)
+            gate.resume(at: 0.1)
+            XCTAssertFalse(gate.covered)
+            gate.observe(count, at: 0.2)
+            gate.resume(at: 0.3)
+            XCTAssertTrue(gate.covered)
+            for step in 1...30 {
+                gate.observe(1, at: Double(step) / 2)
                 XCTAssertTrue(gate.covered)
             }
-            gate.observe(1, at: 2)
+            gate.resume(at: 15.1)
             XCTAssertFalse(gate.covered)
-            gate.observe(count, at: 2.1)
-            XCTAssertTrue(gate.covered)
-            gate.observe(1, at: 2.2)
-            XCTAssertTrue(gate.covered)
         }
     }
 
     func testInterruptedCameraRequiresFreshConfirmation() {
         var gate = PrivacyGate()
-        for step in 0...4 { gate.observe(1, at: Double(step) / 2) }
-        XCTAssertFalse(gate.covered)
-        XCTAssertTrue(gate.stale(at: 3))
-        gate.observe(1, at: 3)
+        gate.observe(1, at: 0)
+        gate.resume(at: 1)
         XCTAssertTrue(gate.covered)
+        gate.observe(1, at: 2)
+        gate.resume(at: 2.1)
+        XCTAssertFalse(gate.covered)
+        gate.observe(1, at: 4)
+        XCTAssertTrue(gate.covered)
+        XCTAssertTrue(gate.canResume(at: 4))
     }
 }
 #endif

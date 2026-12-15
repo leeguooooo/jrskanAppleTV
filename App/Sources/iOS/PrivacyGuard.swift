@@ -5,15 +5,22 @@ import SwiftUI
 import Vision
 
 struct PrivacyGate {
-    private var singleSince: Double?
+    private var singleViewer = false
     private var lastSample: Double?
     private(set) var covered = true
 
     mutating func observe(_ count: Int, at now: Double) {
-        if count != 1 || stale(at: now) { singleSince = nil }
+        singleViewer = count == 1
+        if !singleViewer || stale(at: now) { covered = true }
         lastSample = now
-        if count == 1 && singleSince == nil { singleSince = now }
-        covered = singleSince.map { now - $0 < 2 } ?? true
+    }
+
+    func canResume(at now: Double) -> Bool {
+        covered && singleViewer && !stale(at: now)
+    }
+
+    mutating func resume(at now: Double) {
+        if canResume(at: now) { covered = false }
     }
 
     func stale(at now: Double) -> Bool {
@@ -42,7 +49,7 @@ struct PrivacyIntroduction: ViewModifier {
                 Button("开启") { PrivacyGuard.shared.setEnabled(true) }
                 Button("暂不开启", role: .cancel) { PrivacyGuard.shared.setEnabled(false) }
             } message: {
-                Text("摄像头仅在本机检测，不保存画面。只有单人观看时才显示内容，耳机声音照常播放。可随时在菜单栏「画面」中关闭。")
+                Text("摄像头仅在本机检测，不保存画面。遮挡后需单人观看并点击「继续」恢复，耳机声音照常播放。可随时在菜单栏「画面」中关闭。")
             }
     }
 }
@@ -53,6 +60,7 @@ final class PrivacyGuard: ObservableObject {
     private let preference = PrivacyPreference(defaults: .standard)
     var needsIntroduction: Bool { preference.choice == nil }
     @Published private(set) var enabled = false
+    @Published private(set) var canResume = false
     private var gate = PrivacyGate()
     private var camera: FaceCamera?
     private var monitor: Task<Void, Never>?
@@ -119,13 +127,27 @@ final class PrivacyGuard: ObservableObject {
         guard ProcessInfo.processInfo.systemUptime - time < 1 else { return }
         let previous = gate.covered
         gate.observe(count, at: time)
+        updateButton()
         if previous != gate.covered {
             refreshWindows()
             updateAudio()
         }
     }
 
+    fileprivate func resume() {
+        guard enabled else { return }
+        gate.resume(at: ProcessInfo.processInfo.systemUptime)
+        refreshWindows()
+        updateAudio()
+    }
+
+    private func updateButton() {
+        let ready = enabled && gate.canResume(at: ProcessInfo.processInfo.systemUptime)
+        if ready != canResume { canResume = ready }
+    }
+
     func refreshWindows() {
+        updateButton()
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let ids = Set(scenes.map { $0.session.persistentIdentifier })
         for (id, window) in covers where !enabled || !gate.covered || !ids.contains(id) {
@@ -138,7 +160,7 @@ final class PrivacyGuard: ObservableObject {
             guard covers[id] == nil else { continue }
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert + 10
-            let host = UIViewController()
+            let host = UIHostingController(rootView: PrivacyResumeButton(privacy: self))
             host.view.backgroundColor = UIColor(white: 0.075, alpha: 1)
             window.rootViewController = host
             covers[id] = window
@@ -165,6 +187,18 @@ final class PrivacyGuard: ObservableObject {
                 muted.remove(player)
             }
         }
+    }
+}
+
+private struct PrivacyResumeButton: View {
+    @ObservedObject var privacy: PrivacyGuard
+
+    var body: some View {
+        Button("继续") { privacy.resume() }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .disabled(!privacy.canResume)
+            .preferredColorScheme(.dark)
     }
 }
 
