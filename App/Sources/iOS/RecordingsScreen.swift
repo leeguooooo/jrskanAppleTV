@@ -231,6 +231,9 @@ private struct RecordingPlayerScreen: View {
                 // The live player keeps its stream; it just stops talking over this one.
                 PlayerSession.shared.player.pause()
                 let player = AVPlayer(url: url)
+                #if targetEnvironment(macCatalyst)
+                PrivacyGuard.shared.register(player)
+                #endif
                 player.play()
                 self.player = player
             } catch {
@@ -257,6 +260,9 @@ private struct RecordingPlayerContainer: UIViewControllerRepresentable {
         let controller = AVPlayerViewController()
         controller.player = player
         controller.allowsPictureInPicturePlayback = true
+        #if targetEnvironment(macCatalyst)
+        PrivacyGuard.shared.register(player, controller: controller)
+        #endif
         return controller
     }
 

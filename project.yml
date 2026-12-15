@@ -70,6 +70,8 @@ targets:
     sources:
       - path: App/Sources/Shared
       - path: App/Sources/iOS
+      - path: App/Resources/SideEye-LICENSE.txt
+        buildPhase: resources
       - path: App/Resources/iOSAssets.xcassets
       - path: App/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -82,6 +84,7 @@ targets:
         CFBundleName: leeguoo sports
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: 防窥模式在本机检测人脸数量，检测到多人或无人时遮挡窗口。不会保存或上传画面。
         LSRequiresIPhoneOS: true
         # 记分牌风格的字体，见 App/Resources/Fonts/LICENSES.md。
         UIAppFonts:

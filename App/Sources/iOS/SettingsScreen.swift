@@ -4,10 +4,21 @@ struct SettingsScreen: View {
     @EnvironmentObject private var model: MatchListModel
     @EnvironmentObject private var preferences: Preferences
     @ObservedObject private var recordings = RecordingCenter.shared
+    #if targetEnvironment(macCatalyst)
+    @ObservedObject private var privacy = PrivacyGuard.shared
+    #endif
     @State private var clearedHistory = false
 
     var body: some View {
         Form {
+            #if targetEnvironment(macCatalyst)
+            Section {
+                Toggle("摄像头防窥", isOn: privacy.binding)
+            } footer: {
+                Text("仅在本机检测人脸数量，不保存画面。无人或多人时遮挡所有应用内窗口，连续单人 2 秒后恢复。遮挡时耳机继续播放，外放静音。开启期间停用画中画和外部播放。")
+            }
+            .scoreboardRow()
+            #endif
             Section {
                 NavigationLink {
                     AccountScreen()

@@ -116,6 +116,7 @@
 		C6B838BB716D18D2BBF738AD /* ReplayCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77E4A5C18F77F2248333EC1 /* ReplayCache.swift */; };
 		CBB66786093D305B9D3CC12C /* DebugRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CAFEDE64202CB6BD5C17D6 /* DebugRoute.swift */; };
 		CDD5204B04A6F77B978FED0B /* recording-2.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = A78184D0D479F4FE58EB4DEC /* recording-2.mpegts */; };
+		CFB2F099425F8C62D8C24A7A /* PrivacyGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 433E554BBB621B9217E1746E /* PrivacyGateTests.swift */; };
 		D000F5608E1A0A0941D5F29E /* CommentsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CAB8F67A3E8647674137F51 /* CommentsWindow.swift */; };
 		D8CD461B33D2C312C0C3D13D /* DeviceSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739EE460518CFFA4D0DB8DC0 /* DeviceSignIn.swift */; };
 		D8D7F870BF57CE2BE1C21EC5 /* StreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5BE82233AE1714BD02AEDE /* StreamResolver.swift */; };
@@ -124,6 +125,7 @@
 		DB7D4CEEFE8FC7124685D598 /* MatchListModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A90A2984F83A94B6057399B /* MatchListModel.swift */; };
 		DC243C1A78C38448DFA8D52A /* recording-2.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = A78184D0D479F4FE58EB4DEC /* recording-2.mpegts */; };
 		DC31E1A7F1233286AF74D299 /* MultiSports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 883755772EBC4743103B1657 /* MultiSports.swift */; };
+		DDBA015F528FBDEC2A73C410 /* SideEye-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = DF54695770883FA804725F38 /* SideEye-LICENSE.txt */; };
 		DF19EA999A69288204981911 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = E667E76B2B895B5D0789174A /* OFL.txt */; };
 		E1471B2B54AC7E8740449931 /* RecordingCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 624EF5584288107D4B442797 /* RecordingCenter.swift */; };
 		E353031409C74F51F3605F05 /* ChakraPetch-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C91064A03F121E128758A8E1 /* ChakraPetch-SemiBold.ttf */; };
@@ -141,12 +143,14 @@
 		F332D358D8158C7647F9740A /* OrientationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FF5C0DBE5DECE9515557D0 /* OrientationPolicyTests.swift */; };
 		F36E514748615A4A95F38C14 /* JRKANiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E988F6A8A71368B65E0BA6 /* JRKANiOSApp.swift */; };
 		F37BDB5F0BF1B665A916DA82 /* WeiboClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E8E107D8CD442023791E379 /* WeiboClient.swift */; };
+		F44BDC703CAF7BF796094954 /* PrivacyGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 433E554BBB621B9217E1746E /* PrivacyGateTests.swift */; };
 		F5D1AEE65D860250E52EE386 /* LeeguooHeading-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 636ECA3B4FDC57B0A78FBE90 /* LeeguooHeading-Black.ttf */; };
 		F653E886998A45AFC179D6A3 /* AccountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3182FA6FA19422F8C514EF6D /* AccountStore.swift */; };
 		F702DD8A96C50B4F9A7A9099 /* MatchPlaybackModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F14150CD0489DD517C591F /* MatchPlaybackModel.swift */; };
 		F730894A27E9A40302916E13 /* ScoreboardRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */; };
 		F9E8842139EA8951448E1422 /* TencentSports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08037366F4EC3456A8E0E3DE /* TencentSports.swift */; };
 		FBCDCD005E50C655BCDB5BAA /* LeeguooHeading-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 636ECA3B4FDC57B0A78FBE90 /* LeeguooHeading-Black.ttf */; };
+		FF2A14F913B40500B62CD9B2 /* PrivacyGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -186,6 +190,7 @@
 		360FFFDC057D1157C1FE7A27 /* ChakraPetch-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ChakraPetch-Bold.ttf"; sourceTree = "<group>"; };
 		39356D84442C30F7B046BF13 /* AccountAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountAPI.swift; sourceTree = "<group>"; };
 		423BF4E949A39E0F05368991 /* OrientationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationController.swift; sourceTree = "<group>"; };
+		433E554BBB621B9217E1746E /* PrivacyGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyGateTests.swift; sourceTree = "<group>"; };
 		493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreboardRow.swift; sourceTree = "<group>"; };
 		4C74CD530550FAFE75466DF7 /* CompactMatchListScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactMatchListScreen.swift; sourceTree = "<group>"; };
 		542F0A57AD031B46A19E43DA /* RecordingExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingExporter.swift; sourceTree = "<group>"; };
@@ -244,6 +249,7 @@
 		D76F74CCFA0555C0A354117C /* ReplayDisclaimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayDisclaimer.swift; sourceTree = "<group>"; };
 		D77E4A5C18F77F2248333EC1 /* ReplayCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayCache.swift; sourceTree = "<group>"; };
 		D9DF6CE2461849313AE2A723 /* ReplaysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaysView.swift; sourceTree = "<group>"; };
+		DF54695770883FA804725F38 /* SideEye-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SideEye-LICENSE.txt"; sourceTree = "<group>"; };
 		E562777A1E90EA727E2F897D /* PlayerSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSession.swift; sourceTree = "<group>"; };
 		E667E76B2B895B5D0789174A /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		E801DCA1C64C4ADCDE644D83 /* MultiSportsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiSportsTests.swift; sourceTree = "<group>"; };
@@ -254,6 +260,7 @@
 		F06D42C7FAB219315DE8E73D /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		F18C6543E468B4065A6EC744 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F36F70D55742F421AD9C2D86 /* RegularMatchListScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegularMatchListScreen.swift; sourceTree = "<group>"; };
+		F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyGuard.swift; sourceTree = "<group>"; };
 		F7CCA2DEF811B4DBC10F8715 /* JRKANTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JRKANTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FBBC2F2E1C239E31FAEBB2D0 /* CompactHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactHomeScreen.swift; sourceTree = "<group>"; };
 		FD97803B30D06075AF921BCE /* VT323-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "VT323-Regular.ttf"; sourceTree = "<group>"; };
@@ -282,6 +289,7 @@
 				0234E27651736E182F447240 /* MatchDetailScreen.swift */,
 				423BF4E949A39E0F05368991 /* OrientationController.swift */,
 				E562777A1E90EA727E2F897D /* PlayerSession.swift */,
+				F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */,
 				75C9C9E407CCD4DA3838D402 /* RecordingsScreen.swift */,
 				F36F70D55742F421AD9C2D86 /* RegularMatchListScreen.swift */,
 				0836C999C1A1FF77E493F565 /* ReplayDownloads.swift */,
@@ -363,6 +371,7 @@
 				8FA3D4DE130C492B290FB4EB /* MatchScheduleTests.swift */,
 				E801DCA1C64C4ADCDE644D83 /* MultiSportsTests.swift */,
 				67FF5C0DBE5DECE9515557D0 /* OrientationPolicyTests.swift */,
+				433E554BBB621B9217E1746E /* PrivacyGateTests.swift */,
 				07E3369A41475C2141317361 /* RecordingTests.swift */,
 				92161D9099EFF684BD9B07FE /* ReplayTests.swift */,
 				146FE878061FD60A7E8B410D /* StreamResolverTests.swift */,
@@ -419,6 +428,7 @@
 				1309C8B5493C3C6AF2316DD1 /* iOSAssets.xcassets */,
 				653DDABE5314A75C6A24CAE2 /* LaunchScreen.storyboard */,
 				B5FEBB3FC07441CDDA83D3A6 /* PrivacyInfo.xcprivacy */,
+				DF54695770883FA804725F38 /* SideEye-LICENSE.txt */,
 				AB8A2CEDC0BAF8413B4F653A /* Fonts */,
 			);
 			path = Resources;
@@ -607,6 +617,7 @@
 				FBCDCD005E50C655BCDB5BAA /* LeeguooHeading-Black.ttf in Resources */,
 				DF19EA999A69288204981911 /* OFL.txt in Resources */,
 				65C930740BA8BCAC3E9041FD /* PrivacyInfo.xcprivacy in Resources */,
+				DDBA015F528FBDEC2A73C410 /* SideEye-LICENSE.txt in Resources */,
 				C2731F03469E7E5DAC553E09 /* VT323-Regular.ttf in Resources */,
 				C4F2CE29255ED27A5F842FE6 /* iOSAssets.xcassets in Resources */,
 			);
@@ -700,6 +711,7 @@
 				7624C69B95E5DE3C5F191081 /* MatchScheduleTests.swift in Sources */,
 				E7D93D9F8556B2FDAD19351A /* MultiSportsTests.swift in Sources */,
 				5D9E1402C6E538EA83B4532A /* OrientationPolicyTests.swift in Sources */,
+				CFB2F099425F8C62D8C24A7A /* PrivacyGateTests.swift in Sources */,
 				A4C7C851E944B830DF73D1F8 /* RecordingTests.swift in Sources */,
 				5EA3E8FAD1DE6D63AD4BC0BA /* ReplayTests.swift in Sources */,
 				30B0BD0144ACC59F0826B89E /* StreamResolverTests.swift in Sources */,
@@ -740,6 +752,7 @@
 				7737DBD6113F68387154EC78 /* PlaybackHealth.swift in Sources */,
 				6BB572B7A9E69C80285110AE /* PlayerSession.swift in Sources */,
 				0E89F6B2D62814E6D5B448D6 /* Preferences.swift in Sources */,
+				FF2A14F913B40500B62CD9B2 /* PrivacyGuard.swift in Sources */,
 				E1471B2B54AC7E8740449931 /* RecordingCenter.swift in Sources */,
 				790314D7B7A45B8B3152B0AD /* RecordingExporter.swift in Sources */,
 				B2CCF2C2481E3E07AF42CDA5 /* RecordingServer.swift in Sources */,
@@ -779,6 +792,7 @@
 				927FB31C55A0E0DC5F26AAE2 /* MatchScheduleTests.swift in Sources */,
 				595266967D23DE1036772DB8 /* MultiSportsTests.swift in Sources */,
 				F332D358D8158C7647F9740A /* OrientationPolicyTests.swift in Sources */,
+				F44BDC703CAF7BF796094954 /* PrivacyGateTests.swift in Sources */,
 				E52C9CF68F6C803E8C60D345 /* RecordingTests.swift in Sources */,
 				758BAA0101BC6118B6E36B1C /* ReplayTests.swift in Sources */,
 				200218C81A1D8941BB310C8D /* StreamResolverTests.swift in Sources */,

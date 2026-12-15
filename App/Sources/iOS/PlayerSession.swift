@@ -94,6 +94,7 @@ final class PlayerSession: NSObject, ObservableObject {
         #if targetEnvironment(macCatalyst)
         // The Mac's menu-bar 正在播放 would show both teams to anyone glancing at it.
         controller.updatesNowPlayingInfoCenter = false
+        PrivacyGuard.shared.register(player, controller: controller)
         #else
         controller.updatesNowPlayingInfoCenter = true
         #endif
@@ -169,7 +170,11 @@ final class PlayerSession: NSObject, ObservableObject {
             // Take the picture back from the floating window; left floating,
             // the screen would open on AVKit's empty placeholder.
             controller.allowsPictureInPicturePlayback = false
+            #if targetEnvironment(macCatalyst)
+            controller.allowsPictureInPicturePlayback = !PrivacyGuard.shared.enabled
+            #else
             controller.allowsPictureInPicturePlayback = true
+            #endif
         }
     }
 

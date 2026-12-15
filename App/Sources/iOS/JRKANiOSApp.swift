@@ -39,6 +39,7 @@ struct JRKANiOSApp: App {
 
         WindowGroup("评论", id: CommentsWindow.sceneID, for: String.self) { $matchID in
             CommentsWindowScreen(matchID: matchID)
+                .onAppear { PrivacyGuard.shared.refreshWindows() }
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
                 .tint(Palette.accent)
@@ -69,8 +70,12 @@ struct JRKANiOSApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Palette.accent)
                 #if targetEnvironment(macCatalyst)
+                .modifier(PrivacyIntroduction())
                 // No app name across the top of the window on a work screen.
-                .background(WindowProbe { $0.titlebar?.titleVisibility = .hidden })
+                .background(WindowProbe {
+                    $0.titlebar?.titleVisibility = .hidden
+                    PrivacyGuard.shared.refreshWindows()
+                })
                 #endif
                 .task { await account.refreshIfStale() }
                 .task { await AppConfigStore.shared.refreshIfStale() }
@@ -110,8 +115,14 @@ struct JRKANiOSApp: App {
 /// in front, including while the player has the keyboard; ⌘H still hides the
 /// whole app and the stream keeps playing.
 private struct PictureCommands: Commands {
+    @ObservedObject private var privacy = PrivacyGuard.shared
     var body: some Commands {
         CommandMenu("画面") {
+            Toggle("摄像头防窥", isOn: privacy.binding)
+            if privacy.enabled && [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
+                Text("请在系统设置中允许摄像头访问后重新开启")
+            }
+            Divider()
             Button("画面调暗") { PlayerSession.shared.adjustDimming(by: 0.1) }
                 .keyboardShortcut("[", modifiers: .command)
             Button("画面调亮") { PlayerSession.shared.adjustDimming(by: -0.1) }
