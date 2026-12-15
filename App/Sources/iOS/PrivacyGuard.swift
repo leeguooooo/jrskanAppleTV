@@ -6,11 +6,35 @@ import SwiftUI
 import Vision
 
 struct PrivacyGate {
+    private var verifiedFace: (box: CGRect, time: Double)?
     private var singleViewer = false
     private var lastSample: Double?
     private(set) var covered = true
 
+    // A partial observation may maintain an open window, never unlock one.
+    // Anchor to the last positive match, not the prior frame, to bound drift.
+    mutating func observeOwner(_ sample: CameraSample, template: OwnerTemplate?, at now: Double) {
+        if sample.accepted(ownerOnly: true, template: template) {
+            observe(1, at: now)
+            verifiedFace = sample.faceBox.map { ($0, now) }
+            return
+        }
+        if !covered, !stale(at: now), template != nil, sample.count == 1,
+           sample.vector == nil, sample.pose == nil, let box = sample.faceBox,
+           let anchor = verifiedFace, now >= anchor.time, now - anchor.time < 1.5 {
+            let overlap = box.intersection(anchor.box)
+            let intersection = overlap.width * overlap.height
+            let union = box.width * box.height + anchor.box.width * anchor.box.height - intersection
+            if !overlap.isNull && union > 0 && intersection / union >= 0.6 {
+                lastSample = now
+                return
+            }
+        }
+        observe(0, at: now)
+    }
+
     mutating func observe(_ count: Int, at now: Double) {
+        verifiedFace = nil
         singleViewer = count == 1
         if !singleViewer || stale(at: now) { covered = true }
         lastSample = now
@@ -25,7 +49,8 @@ struct PrivacyGate {
     }
 
     func stale(at now: Double) -> Bool {
-        lastSample.map { now - $0 >= 1 } ?? true
+        if let verifiedFace, now - verifiedFace.time >= 1.5 { return true }
+        return lastSample.map { now - $0 >= 1 } ?? true
     }
 }
 
@@ -251,10 +276,14 @@ final class PrivacyGuard: ObservableObject {
             collect(sample, at: time)
             return
         }
-        let accepted = sample.accepted(ownerOnly: ownerOnly, template: template)
-        if !accepted || gate.stale(at: time) { resetChallenge() }
-        gate.observe(accepted ? 1 : 0, at: time)
-        if accepted, var active = challenge, let pose = sample.pose, let template {
+        if gate.stale(at: time) { resetChallenge() }
+        if ownerOnly {
+            gate.observeOwner(sample, template: template, at: time)
+        } else {
+            gate.observe(sample.count, at: time)
+        }
+        if !gate.canResume(at: time) { resetChallenge() }
+        if var active = challenge, let pose = sample.pose, let template {
             if active.observe(pose, openEyes: template.openEyes, at: time) {
                 gate.resume(at: time)
                 resetChallenge()
@@ -387,6 +416,7 @@ struct CameraSample {
     let count: Int
     var vector: [Float]?
     var pose: OwnerPose?
+    var faceBox: CGRect?
 
     func accepted(ownerOnly: Bool, template: OwnerTemplate?) -> Bool {
         guard count == 1 else { return false }
@@ -443,8 +473,10 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         do {
             if recognize {
                 let faces = try OwnerFaceDetector.observations(in: buffer)
-                if faces.count == 1, let features = try model?.features(buffer: buffer, face: faces[0]) {
-                    sample = CameraSample(count: 1, vector: features.vector, pose: features.pose)
+                if faces.count == 1, let model {
+                    let features = try model.features(buffer: buffer, face: faces[0])
+                    sample = CameraSample(count: 1, vector: features?.vector, pose: features?.pose,
+                                          faceBox: faces[0].boundingBox)
                 } else {
                     sample = CameraSample(count: faces.count)
                 }

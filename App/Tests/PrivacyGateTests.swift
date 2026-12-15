@@ -91,5 +91,49 @@ final class PrivacyGateTests: XCTestCase {
             XCTAssertEqual(challenge.observe(pose, openEyes: 0.25, at: Double(i) * 0.3), i == 19)
         }
     }
+
+    func testBriefOcclusionOnlyMaintainsVerifiedPlayback() {
+        let template = OwnerTemplate(vectors: Array(repeating: owner, count: 5), openEyes: 0.25)
+        let box = CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.4)
+        let viewer = CameraSample(count: 1, vector: owner, pose: front, faceBox: box)
+        let partial = CameraSample(count: 1, faceBox: box.offsetBy(dx: 0, dy: 0.04))
+        var gate = PrivacyGate()
+        gate.observeOwner(viewer, template: template, at: 0)
+        gate.observeOwner(partial, template: template, at: 0.1)
+        gate.resume(at: 0.2)
+        XCTAssertTrue(gate.covered)
+        gate.observeOwner(viewer, template: template, at: 1)
+        gate.resume(at: 1)
+        for t in [1.2, 1.7, 2.1, 2.4] {
+            gate.observeOwner(partial, template: template, at: t)
+            XCTAssertFalse(gate.covered)
+        }
+        var recovered = gate
+        recovered.observeOwner(viewer, template: template, at: 2.45)
+        XCTAssertFalse(recovered.covered)
+        XCTAssertTrue(gate.stale(at: 2.5))
+        gate.observeOwner(partial, template: template, at: 2.5)
+        XCTAssertTrue(gate.covered)
+        gate.observeOwner(viewer, template: template, at: 2.6)
+        XCTAssertTrue(gate.covered)
+    }
+
+    func testOcclusionCannotMaskIdentityOrCountChange() {
+        let template = OwnerTemplate(vectors: Array(repeating: owner, count: 5), openEyes: 0.25)
+        let box = CGRect(x: 0.2, y: 0.2, width: 0.3, height: 0.4)
+        for sample in [CameraSample(count: 1, vector: other, pose: front, faceBox: box),
+                       CameraSample(count: 1, faceBox: box.offsetBy(dx: 0.3, dy: 0)),
+                       CameraSample(count: 1), CameraSample(count: 0),
+                       CameraSample(count: 2), CameraSample(count: -1)] {
+            var gate = PrivacyGate()
+            gate.observeOwner(CameraSample(count: 1, vector: owner, pose: front, faceBox: box),
+                              template: template, at: 0)
+            gate.resume(at: 0)
+            gate.observeOwner(CameraSample(count: 1, faceBox: box), template: template, at: 0.1)
+            XCTAssertFalse(gate.covered)
+            gate.observeOwner(sample, template: template, at: 0.2)
+            XCTAssertTrue(gate.covered)
+        }
+    }
 }
 #endif
