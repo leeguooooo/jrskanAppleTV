@@ -14,8 +14,14 @@ struct SettingsScreen: View {
             #if targetEnvironment(macCatalyst)
             Section {
                 Toggle("摄像头防窥", isOn: privacy.binding)
+                Toggle("仅本人可见", isOn: privacy.ownerBinding)
+                Button(privacy.hasTemplate ? "重新录入面容" : "录入面容并开启") { privacy.beginEnrollment() }
+                if privacy.hasTemplate {
+                    Button("删除面容并改为仅检测人数", role: .destructive) { privacy.deleteOwner() }
+                }
+                if let issue = privacy.issue { Text(issue).foregroundStyle(.secondary) }
             } footer: {
-                Text("仅在本机检测人脸数量，不保存画面。无人或多人时遮挡所有应用内窗口，恢复单人后点击「继续」才会显示画面。遮挡时耳机继续播放，外放静音。开启期间停用画中画和外部播放。")
+                Text("默认只检测人数。本人模式将面容特征保存在本机钥匙串，不保存或上传照片。点击「继续」后按提示转头，验证通过才恢复。普通摄像头可能误判，无法防范视频仿冒。遮挡时耳机继续播放，外放静音。开启防窥期间停用画中画和外部播放。")
             }
             .scoreboardRow()
             #endif

@@ -119,6 +119,9 @@ private struct PictureCommands: Commands {
     var body: some Commands {
         CommandMenu("画面") {
             Toggle("摄像头防窥", isOn: privacy.binding)
+            Toggle("仅本人可见", isOn: privacy.ownerBinding)
+            Button(privacy.hasTemplate ? "重新录入面容" : "录入面容并开启") { privacy.beginEnrollment() }
+            if let issue = privacy.issue { Text(issue) }
             if privacy.enabled && [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
                 Text("请在系统设置中允许摄像头访问后重新开启")
             }

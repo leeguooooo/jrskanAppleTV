@@ -49,5 +49,47 @@ final class PrivacyGateTests: XCTestCase {
         XCTAssertTrue(gate.covered)
         XCTAssertTrue(gate.canResume(at: 4))
     }
+
+    private var owner: [Float] { [1] + Array(repeating: 0, count: 127) }
+    private var other: [Float] { [0, 1] + Array(repeating: 0, count: 126) }
+    private var front: OwnerPose { OwnerPose(yaw: 0, eyes: 0.25) }
+
+    func testOwnerRequiredEvenForOneFace() {
+        let template = OwnerTemplate(vectors: Array(repeating: owner, count: 5), openEyes: 0.25)
+        let stranger = CameraSample(count: 1, vector: other, pose: front)
+        XCTAssertTrue(stranger.accepted(ownerOnly: false, template: nil))
+        XCTAssertFalse(stranger.accepted(ownerOnly: true, template: template))
+        let viewer = CameraSample(count: 1, vector: owner, pose: front)
+        XCTAssertTrue(viewer.accepted(ownerOnly: true, template: template))
+        XCTAssertFalse(viewer.accepted(ownerOnly: true, template: nil))
+        for sample in [CameraSample(count: 1), CameraSample(count: 2, vector: owner, pose: front),
+                       CameraSample(count: 1, vector: [.nan], pose: front)] {
+            XCTAssertFalse(sample.accepted(ownerOnly: true, template: template))
+        }
+    }
+
+    func testEnrollmentRejectsSubstitution() {
+        var enrollment = OwnerEnrollment(turnPositive: true)
+        for i in 0...4 {
+            enrollment.observe(vector: owner, pose: front, faceCount: 1, at: Double(i) * 0.3)
+        }
+        XCTAssertEqual(enrollment.vectors.count, 5)
+        enrollment.observe(vector: other, pose: front, faceCount: 1, at: 1.6)
+        XCTAssertTrue(enrollment.vectors.isEmpty)
+        XCTAssertNil(enrollment.template)
+    }
+
+    func testStaticPoseAndWrongDirectionCannotResume() {
+        var challenge = OwnerChallenge(turnPositive: true)
+        for i in 0...15 {
+            let pose = i < 12 ? front : OwnerPose(yaw: -0.3, eyes: 0.25)
+            XCTAssertFalse(challenge.observe(pose, openEyes: 0.25, at: Double(i) * 0.3))
+        }
+        XCTAssertEqual(challenge.stage, .turn)
+        for i in 16...19 {
+            let pose = i < 18 ? OwnerPose(yaw: 0.3, eyes: 0.25) : front
+            XCTAssertEqual(challenge.observe(pose, openEyes: 0.25, at: Double(i) * 0.3), i == 19)
+        }
+    }
 }
 #endif

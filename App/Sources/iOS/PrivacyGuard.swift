@@ -1,4 +1,5 @@
 #if targetEnvironment(macCatalyst)
+import LocalAuthentication
 import AVKit
 import CoreAudio
 import SwiftUI
@@ -49,7 +50,7 @@ struct PrivacyIntroduction: ViewModifier {
                 Button("开启") { PrivacyGuard.shared.setEnabled(true) }
                 Button("暂不开启", role: .cancel) { PrivacyGuard.shared.setEnabled(false) }
             } message: {
-                Text("摄像头仅在本机检测，不保存画面。遮挡后需单人观看并点击「继续」恢复，耳机声音照常播放。可随时在菜单栏「画面」中关闭。")
+                Text("默认只检测人数，不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后点击「继续」恢复，耳机声音照常播放。")
             }
     }
 }
@@ -71,13 +72,115 @@ final class PrivacyGuard: ObservableObject {
     private var routeObserver: NSObjectProtocol?
     private var generation = 0
 
+    private static let ownerKey = "macOwnerOnly"
+    @Published private(set) var ownerOnly = UserDefaults.standard.bool(forKey: ownerKey)
+    @Published private(set) var hasTemplate = false
+    @Published private(set) var enrolling = false
+    @Published private(set) var instruction = ""
+    @Published private(set) var issue: String?
+    private var authorizing = false
+    private var template: OwnerTemplate?
+    private var enrollment = OwnerEnrollment(turnPositive: .random())
+    private var challenge: OwnerChallenge?
+    private var enrollmentStarted = 0.0
+    private var previouslyEnabled = false
+
+    private func authenticate(_ reason: String, then action: @escaping @MainActor () -> Void) {
+        guard !authorizing, !enrolling else { return }
+        authorizing = true
+        issue = nil
+        Task {
+            defer { authorizing = false }
+            do {
+                if try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) {
+                    action()
+                }
+            } catch {
+                issue = "未通过系统验证，设置未更改"
+            }
+        }
+    }
+
+    func setEnabled(_ value: Bool) {
+        guard !enrolling, !authorizing else { return }
+        if !value && enabled {
+            authenticate("关闭摄像头防窥") { self.configure(false) }
+        } else if value != enabled || needsIntroduction {
+            configure(value)
+        }
+    }
+
+    func beginEnrollment() {
+        authenticate("录入本人面容，特征将保存在本机钥匙串") {
+            self.previouslyEnabled = self.enabled
+            self.enrollment = OwnerEnrollment(turnPositive: .random())
+            self.enrolling = true
+            self.enrollmentStarted = ProcessInfo.processInfo.systemUptime
+            self.instruction = self.enrollment.prompt
+            self.configure(true)
+        }
+    }
+
+    func cancelEnrollment() {
+        guard enrolling else { return }
+        enrolling = false
+        enrollment.reset()
+        configure(previouslyEnabled)
+    }
+
+    var ownerBinding: Binding<Bool> {
+        Binding(get: { self.ownerOnly }, set: { self.selectOwnerMode($0) })
+    }
+
+    func selectOwnerMode(_ value: Bool) {
+        if value && !hasTemplate { beginEnrollment(); return }
+        authenticate(value ? "启用仅本人可见" : "改为仅检测人数") {
+            self.ownerOnly = value
+            UserDefaults.standard.set(value, forKey: Self.ownerKey)
+            self.configure(true)
+        }
+    }
+
+    func deleteOwner() {
+        authenticate("删除本机面容并改为仅检测人数") {
+            guard OwnerVault.remove() else { self.issue = "无法删除钥匙串中的面容"; return }
+            self.hasTemplate = false
+            self.ownerOnly = false
+            UserDefaults.standard.set(false, forKey: Self.ownerKey)
+            self.configure(self.enabled)
+        }
+    }
+
+    private func collect(_ sample: CameraSample, at time: Double) {
+        enrollment.observe(vector: sample.vector, pose: sample.pose, faceCount: sample.count, at: time)
+        if instruction != enrollment.prompt { instruction = enrollment.prompt }
+        guard let result = enrollment.template else { return }
+        guard OwnerVault.save(result) else {
+            issue = "面容保存失败，请检查钥匙串后重试"
+            cancelEnrollment()
+            return
+        }
+        enrolling = false
+        enrollment.reset()
+        hasTemplate = true
+        ownerOnly = true
+        UserDefaults.standard.set(true, forKey: Self.ownerKey)
+        configure(true)
+    }
+
+    private func resetChallenge() {
+        challenge = nil
+        if !enrolling && !instruction.isEmpty { instruction = "" }
+    }
+
     private init() {
+        hasTemplate = OwnerVault.read() != nil
         routeObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateAudio() }
         }
-        if preference.choice == true { setEnabled(true) }
+        if preference.choice == true { configure(true) }
     }
 
     var binding: Binding<Bool> { Binding(get: { self.enabled }, set: { self.setEnabled($0) }) }
@@ -88,9 +191,13 @@ final class PrivacyGuard: ObservableObject {
         updatePlayback()
     }
 
-    func setEnabled(_ value: Bool) {
-        preference.choice = value
-        guard enabled != value else { return }
+    private func configure(_ value: Bool) {
+        if !enrolling { preference.choice = value }
+        resetChallenge()
+        template = value && ownerOnly && !enrolling ? OwnerVault.read() : nil
+        if value && ownerOnly && !enrolling && template == nil {
+            issue = "面容不可用，请重新录入或切换到人数模式"
+        }
         generation += 1
         let id = generation
         enabled = value
@@ -105,16 +212,28 @@ final class PrivacyGuard: ObservableObject {
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
             guard generation == id else { return }
             if allowed {
-                let source = FaceCamera()
+                let source = FaceCamera(recognize: ownerOnly || enrolling)
                 camera = source
-                source.start { count, time in
+                source.start { sample, time in
                     guard self.generation == id else { return }
-                    self.receive(count, at: time)
+                    self.receive(sample, at: time)
                 }
             }
+            if !allowed && enrolling {
+                issue = "请在系统设置中允许摄像头访问后重试"
+                cancelEnrollment()
+                return
+            }
             while !Task.isCancelled {
+                if enrolling && ProcessInfo.processInfo.systemUptime - enrollmentStarted > 60 {
+                    issue = "录入超时，请靠近摄像头并重试"
+                    cancelEnrollment()
+                    return
+                }
                 if allowed && gate.stale(at: ProcessInfo.processInfo.systemUptime) {
                     gate = PrivacyGate()
+                    resetChallenge()
+                    if enrolling { enrollment.reset() }
                 }
                 refreshWindows()
                 updateAudio()
@@ -123,10 +242,27 @@ final class PrivacyGuard: ObservableObject {
         }
     }
 
-    private func receive(_ count: Int, at time: Double) {
+    private func receive(_ sample: CameraSample, at time: Double) {
         guard ProcessInfo.processInfo.systemUptime - time < 1 else { return }
         let previous = gate.covered
-        gate.observe(count, at: time)
+        if enrolling {
+            if gate.stale(at: time) { enrollment.reset() }
+            gate.observe(0, at: time)
+            collect(sample, at: time)
+            return
+        }
+        let accepted = sample.accepted(ownerOnly: ownerOnly, template: template)
+        if !accepted || gate.stale(at: time) { resetChallenge() }
+        gate.observe(accepted ? 1 : 0, at: time)
+        if accepted, var active = challenge, let pose = sample.pose, let template {
+            if active.observe(pose, openEyes: template.openEyes, at: time) {
+                gate.resume(at: time)
+                resetChallenge()
+            } else {
+                challenge = active
+                if instruction != active.prompt { instruction = active.prompt }
+            }
+        }
         updateButton()
         if previous != gate.covered {
             refreshWindows()
@@ -135,8 +271,14 @@ final class PrivacyGuard: ObservableObject {
     }
 
     fileprivate func resume() {
-        guard enabled else { return }
-        gate.resume(at: ProcessInfo.processInfo.systemUptime)
+        let now = ProcessInfo.processInfo.systemUptime
+        guard enabled, !enrolling, !authorizing, gate.canResume(at: now) else { return }
+        if ownerOnly {
+            challenge = OwnerChallenge(turnPositive: .random())
+            instruction = challenge?.prompt ?? ""
+            return
+        }
+        gate.resume(at: now)
         refreshWindows()
         updateAudio()
     }
@@ -194,11 +336,23 @@ private struct PrivacyResumeButton: View {
     @ObservedObject var privacy: PrivacyGuard
 
     var body: some View {
-        Button("继续") { privacy.resume() }
-            .buttonStyle(.bordered)
-            .controlSize(.large)
-            .disabled(!privacy.canResume)
-            .preferredColorScheme(.dark)
+        VStack(spacing: 16) {
+            if privacy.enrolling {
+                Text("录入本人面容").font(.headline)
+                Text(privacy.instruction)
+                Text("请独自面对摄像头。完成后自动保存至本机钥匙串。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("取消") { privacy.cancelEnrollment() }
+            } else if !privacy.instruction.isEmpty {
+                Text(privacy.instruction)
+            } else {
+                Button("继续") { privacy.resume() }
+                    .disabled(!privacy.canResume)
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -229,17 +383,34 @@ private enum HeadphoneRoute {
     }
 }
 
+struct CameraSample {
+    let count: Int
+    var vector: [Float]?
+    var pose: OwnerPose?
+
+    func accepted(ownerOnly: Bool, template: OwnerTemplate?) -> Bool {
+        guard count == 1 else { return false }
+        guard ownerOnly else { return true }
+        guard let vector, let pose, pose.isValid, let template else { return false }
+        return template.matches(vector)
+    }
+}
+
 // Adapted from ishmael07/SideEye, Sources/SideEye/CameraTracker.swift at e82605d.
 // Copyright (c) 2026 SideEye contributors. MIT, see bundled SideEye-LICENSE.txt.
 private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private static let queue = DispatchQueue(label: "sports.privacy.camera")
     private let session = AVCaptureSession()
+    private let recognize: Bool
+    private var model: OwnerFaceModel?
+    init(recognize: Bool) { self.recognize = recognize }
     private var lastFrame = 0.0
-    private var report: (@MainActor (Int, Double) -> Void)?
+    private var report: (@MainActor (CameraSample, Double) -> Void)?
 
-    func start(_ report: @escaping @MainActor (Int, Double) -> Void) {
+    func start(_ report: @escaping @MainActor (CameraSample, Double) -> Void) {
         Self.queue.async { [self] in
             self.report = report
+            if recognize { model = try? OwnerFaceModel() }
             guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
                     ?? AVCaptureDevice.default(for: .video),
                   let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input)
@@ -268,15 +439,23 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         guard now - lastFrame >= 0.125, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let report else { return }
         lastFrame = now
-        let request = VNDetectFaceRectanglesRequest()
-        request.revision = VNDetectFaceRectanglesRequestRevision3
-        let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up)
-        let count: Int
+        let sample: CameraSample
         do {
-            try handler.perform([request])
-            count = request.results?.filter { $0.confidence >= 0.5 }.count ?? -1
-        } catch { count = -1 }
-        DispatchQueue.main.async { report(count, now) }
+            if recognize {
+                let faces = try OwnerFaceDetector.observations(in: buffer)
+                if faces.count == 1, let features = try model?.features(buffer: buffer, face: faces[0]) {
+                    sample = CameraSample(count: 1, vector: features.vector, pose: features.pose)
+                } else {
+                    sample = CameraSample(count: faces.count)
+                }
+            } else {
+                let request = VNDetectFaceRectanglesRequest()
+                request.revision = VNDetectFaceRectanglesRequestRevision3
+                try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
+                sample = CameraSample(count: request.results?.filter { $0.confidence >= 0.5 }.count ?? -1)
+            }
+        } catch { sample = CameraSample(count: -1) }
+        DispatchQueue.main.async { report(sample, now) }
     }
 }
 #endif

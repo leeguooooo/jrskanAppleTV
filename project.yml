@@ -70,6 +70,12 @@ targets:
     sources:
       - path: App/Sources/Shared
       - path: App/Sources/iOS
+      - path: App/Resources/SFace.mlmodel
+        buildPhase: sources
+      - path: App/Resources/QuietGlass-LICENSE.txt
+        buildPhase: resources
+      - path: App/Resources/SFace-LICENSE.txt
+        buildPhase: resources
       - path: App/Resources/SideEye-LICENSE.txt
         buildPhase: resources
       - path: App/Resources/iOSAssets.xcassets
@@ -84,7 +90,7 @@ targets:
         CFBundleName: leeguoo sports
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSCameraUsageDescription: 防窥模式在本机检测人脸数量，检测到多人或无人时遮挡窗口。不会保存或上传画面。
+        NSCameraUsageDescription: 防窥模式在本机检测人数。可选录入和比对本人人脸，特征仅存于本机钥匙串，不保存或上传画面。
         LSRequiresIPhoneOS: true
         # 记分牌风格的字体，见 App/Resources/Fonts/LICENSES.md。
         UIAppFonts:
@@ -130,6 +136,7 @@ targets:
         # 一键伪装里可换的备用图标（灰底 {}），设置 › 一键伪装 › 换成不起眼的图标。
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconCode
         SUPPORTS_MACCATALYST: YES
+        EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*]: SFace.mlmodel
         # Catalyst 默认会派生出 maccatalyst. 前缀的 Bundle ID，那样在 ASC 里会
         # 变成另一个应用；关掉它，三端共用一条记录、一次通用购买。
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO

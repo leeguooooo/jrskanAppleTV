@@ -63,6 +63,7 @@
 		580BC96B511F1896D43077DD /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 653DDABE5314A75C6A24CAE2 /* LaunchScreen.storyboard */; };
 		595266967D23DE1036772DB8 /* MultiSportsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E801DCA1C64C4ADCDE644D83 /* MultiSportsTests.swift */; };
 		5A2395024770E37E33F1ECCE /* HLSRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5863CD90AC4412E187B5137 /* HLSRecorder.swift */; };
+		5B0ECF2D9F42340A99F71761 /* SFace-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FC44B07EE0B24130C53F33B1 /* SFace-LICENSE.txt */; };
 		5C11EF67F00E71AC327076A6 /* JRSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EA31676B29AF1E71B60E890 /* JRSClient.swift */; };
 		5C914807D7A4A5DBC7F305D9 /* MatchDetailScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0234E27651736E182F447240 /* MatchDetailScreen.swift */; };
 		5D9E1402C6E538EA83B4532A /* OrientationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67FF5C0DBE5DECE9515557D0 /* OrientationPolicyTests.swift */; };
@@ -92,12 +93,14 @@
 		8D08F262E4C75C9A7B84B17D /* ReplayStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB4F20F8411D570343A66636 /* ReplayStore.swift */; };
 		8FB7DFE9E8FFACA2528A34EB /* CompactMatchListScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C74CD530550FAFE75466DF7 /* CompactMatchListScreen.swift */; };
 		927FB31C55A0E0DC5F26AAE2 /* MatchScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FA3D4DE130C492B290FB4EB /* MatchScheduleTests.swift */; };
+		94931D3F1AD340B4E883E39F /* QuietGlass-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 29C7E459D8BBE4386C87EA88 /* QuietGlass-LICENSE.txt */; };
 		9555F68EC6C93D670DF98F95 /* JRSListingParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADA1C12705AC68769B12AD55 /* JRSListingParser.swift */; };
 		98DEC12554B60E0872A032D4 /* ReplayStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB4F20F8411D570343A66636 /* ReplayStore.swift */; };
 		9DA3F097D02CF73DC0CB802D /* HLSPlaylist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC372A9469D23AC35D82938 /* HLSPlaylist.swift */; };
 		9E519C204229261351A60C8B /* StreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5BE82233AE1714BD02AEDE /* StreamResolver.swift */; };
 		9EAB1295BF34BFBD9F61423D /* RecordingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E948B5683E5A996105970426 /* RecordingStore.swift */; };
 		A20CDA9A2C5B109C72A2816A /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F795A4A37A735508DDDBD0A /* AppConfig.swift */; };
+		A22B1694D1BB4EE3C4D9C033 /* OwnerVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A874C0F10C2CF489B8C5608 /* OwnerVault.swift */; };
 		A24C7084D15139EE69D008B8 /* ExperienceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0794D2151FCE69C6BCB598AB /* ExperienceTests.swift */; };
 		A4C7C851E944B830DF73D1F8 /* RecordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E3369A41475C2141317361 /* RecordingTests.swift */; };
 		A5FB174EC9771F64DBB18670 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BCBF11EAF493C5299A821529 /* Assets.xcassets */; };
@@ -115,9 +118,11 @@
 		C4F2CE29255ED27A5F842FE6 /* iOSAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1309C8B5493C3C6AF2316DD1 /* iOSAssets.xcassets */; };
 		C6B838BB716D18D2BBF738AD /* ReplayCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77E4A5C18F77F2248333EC1 /* ReplayCache.swift */; };
 		CBB66786093D305B9D3CC12C /* DebugRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56CAFEDE64202CB6BD5C17D6 /* DebugRoute.swift */; };
+		CBBFDACEDE92DFBE8BEF0B6A /* OwnerFaceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235A6254C9CABF8E9A2129A7 /* OwnerFaceModel.swift */; };
 		CDD5204B04A6F77B978FED0B /* recording-2.mpegts in Resources */ = {isa = PBXBuildFile; fileRef = A78184D0D479F4FE58EB4DEC /* recording-2.mpegts */; };
 		CFB2F099425F8C62D8C24A7A /* PrivacyGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 433E554BBB621B9217E1746E /* PrivacyGateTests.swift */; };
 		D000F5608E1A0A0941D5F29E /* CommentsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CAB8F67A3E8647674137F51 /* CommentsWindow.swift */; };
+		D058CF4CBC11EC257FBBE54F /* OwnerRecognitionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 539A23F7E03593AFFF2FF260 /* OwnerRecognitionPolicy.swift */; };
 		D8CD461B33D2C312C0C3D13D /* DeviceSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739EE460518CFFA4D0DB8DC0 /* DeviceSignIn.swift */; };
 		D8D7F870BF57CE2BE1C21EC5 /* StreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB5BE82233AE1714BD02AEDE /* StreamResolver.swift */; };
 		D9168D89DE0C2F9DD0AA7012 /* AccountSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C77CF8B3571CF73BC4B586F /* AccountSession.swift */; };
@@ -149,6 +154,7 @@
 		F702DD8A96C50B4F9A7A9099 /* MatchPlaybackModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F14150CD0489DD517C591F /* MatchPlaybackModel.swift */; };
 		F730894A27E9A40302916E13 /* ScoreboardRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */; };
 		F9E8842139EA8951448E1422 /* TencentSports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08037366F4EC3456A8E0E3DE /* TencentSports.swift */; };
+		FA2AD87A5AEC2CDDF8F1FAC5 /* SFace.mlmodel in Sources */ = {isa = PBXBuildFile; fileRef = 1A518ECB08FE60DEC5680613 /* SFace.mlmodel */; };
 		FBCDCD005E50C655BCDB5BAA /* LeeguooHeading-Black.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 636ECA3B4FDC57B0A78FBE90 /* LeeguooHeading-Black.ttf */; };
 		FF2A14F913B40500B62CD9B2 /* PrivacyGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */; };
 /* End PBXBuildFile section */
@@ -183,8 +189,11 @@
 		13F14150CD0489DD517C591F /* MatchPlaybackModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatchPlaybackModel.swift; sourceTree = "<group>"; };
 		146FE878061FD60A7E8B410D /* StreamResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamResolverTests.swift; sourceTree = "<group>"; };
 		166AFFAD6BCDCB1CB9018CC3 /* PlayerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerScreen.swift; sourceTree = "<group>"; };
+		1A518ECB08FE60DEC5680613 /* SFace.mlmodel */ = {isa = PBXFileReference; lastKnownFileType = file.mlmodel; path = SFace.mlmodel; sourceTree = "<group>"; };
 		20084C4028DD8400105B30FE /* MatchDataViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatchDataViews.swift; sourceTree = "<group>"; };
+		235A6254C9CABF8E9A2129A7 /* OwnerFaceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnerFaceModel.swift; sourceTree = "<group>"; };
 		28E323E7B0FAFDBF5E903F96 /* RecordingServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingServer.swift; sourceTree = "<group>"; };
+		29C7E459D8BBE4386C87EA88 /* QuietGlass-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "QuietGlass-LICENSE.txt"; sourceTree = "<group>"; };
 		2EEEAA3631E8CB62F93052A1 /* RootScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootScreen.swift; sourceTree = "<group>"; };
 		3182FA6FA19422F8C514EF6D /* AccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountStore.swift; sourceTree = "<group>"; };
 		360FFFDC057D1157C1FE7A27 /* ChakraPetch-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ChakraPetch-Bold.ttf"; sourceTree = "<group>"; };
@@ -193,6 +202,7 @@
 		433E554BBB621B9217E1746E /* PrivacyGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyGateTests.swift; sourceTree = "<group>"; };
 		493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreboardRow.swift; sourceTree = "<group>"; };
 		4C74CD530550FAFE75466DF7 /* CompactMatchListScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactMatchListScreen.swift; sourceTree = "<group>"; };
+		539A23F7E03593AFFF2FF260 /* OwnerRecognitionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnerRecognitionPolicy.swift; sourceTree = "<group>"; };
 		542F0A57AD031B46A19E43DA /* RecordingExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingExporter.swift; sourceTree = "<group>"; };
 		55476F4897370F67347A7543 /* TSRemuxer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TSRemuxer.swift; sourceTree = "<group>"; };
 		56CAFEDE64202CB6BD5C17D6 /* DebugRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugRoute.swift; sourceTree = "<group>"; };
@@ -212,6 +222,7 @@
 		739EE460518CFFA4D0DB8DC0 /* DeviceSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceSignIn.swift; sourceTree = "<group>"; };
 		75C9C9E407CCD4DA3838D402 /* RecordingsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingsScreen.swift; sourceTree = "<group>"; };
 		76CF190C1FCCD118D97DAC37 /* JRKANTVTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = JRKANTVTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7A874C0F10C2CF489B8C5608 /* OwnerVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OwnerVault.swift; sourceTree = "<group>"; };
 		7E15189360D043027DF726F4 /* MatchDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatchDetailView.swift; sourceTree = "<group>"; };
 		7FFD81C1588FB4E59CFA7DAA /* ConfigBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigBanner.swift; sourceTree = "<group>"; };
 		883755772EBC4743103B1657 /* MultiSports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiSports.swift; sourceTree = "<group>"; };
@@ -263,6 +274,7 @@
 		F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyGuard.swift; sourceTree = "<group>"; };
 		F7CCA2DEF811B4DBC10F8715 /* JRKANTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JRKANTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FBBC2F2E1C239E31FAEBB2D0 /* CompactHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactHomeScreen.swift; sourceTree = "<group>"; };
+		FC44B07EE0B24130C53F33B1 /* SFace-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "SFace-LICENSE.txt"; sourceTree = "<group>"; };
 		FD97803B30D06075AF921BCE /* VT323-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "VT323-Regular.ttf"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -288,6 +300,9 @@
 				B3E988F6A8A71368B65E0BA6 /* JRKANiOSApp.swift */,
 				0234E27651736E182F447240 /* MatchDetailScreen.swift */,
 				423BF4E949A39E0F05368991 /* OrientationController.swift */,
+				235A6254C9CABF8E9A2129A7 /* OwnerFaceModel.swift */,
+				539A23F7E03593AFFF2FF260 /* OwnerRecognitionPolicy.swift */,
+				7A874C0F10C2CF489B8C5608 /* OwnerVault.swift */,
 				E562777A1E90EA727E2F897D /* PlayerSession.swift */,
 				F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */,
 				75C9C9E407CCD4DA3838D402 /* RecordingsScreen.swift */,
@@ -428,6 +443,9 @@
 				1309C8B5493C3C6AF2316DD1 /* iOSAssets.xcassets */,
 				653DDABE5314A75C6A24CAE2 /* LaunchScreen.storyboard */,
 				B5FEBB3FC07441CDDA83D3A6 /* PrivacyInfo.xcprivacy */,
+				29C7E459D8BBE4386C87EA88 /* QuietGlass-LICENSE.txt */,
+				FC44B07EE0B24130C53F33B1 /* SFace-LICENSE.txt */,
+				1A518ECB08FE60DEC5680613 /* SFace.mlmodel */,
 				DF54695770883FA804725F38 /* SideEye-LICENSE.txt */,
 				AB8A2CEDC0BAF8413B4F653A /* Fonts */,
 			);
@@ -617,6 +635,8 @@
 				FBCDCD005E50C655BCDB5BAA /* LeeguooHeading-Black.ttf in Resources */,
 				DF19EA999A69288204981911 /* OFL.txt in Resources */,
 				65C930740BA8BCAC3E9041FD /* PrivacyInfo.xcprivacy in Resources */,
+				94931D3F1AD340B4E883E39F /* QuietGlass-LICENSE.txt in Resources */,
+				5B0ECF2D9F42340A99F71761 /* SFace-LICENSE.txt in Resources */,
 				DDBA015F528FBDEC2A73C410 /* SideEye-LICENSE.txt in Resources */,
 				C2731F03469E7E5DAC553E09 /* VT323-Regular.ttf in Resources */,
 				C4F2CE29255ED27A5F842FE6 /* iOSAssets.xcassets in Resources */,
@@ -749,6 +769,9 @@
 				ABF39F61FAD181936DAAC61B /* Models.swift in Sources */,
 				DC31E1A7F1233286AF74D299 /* MultiSports.swift in Sources */,
 				B977CB79D85E42A3106F2365 /* OrientationController.swift in Sources */,
+				CBBFDACEDE92DFBE8BEF0B6A /* OwnerFaceModel.swift in Sources */,
+				D058CF4CBC11EC257FBBE54F /* OwnerRecognitionPolicy.swift in Sources */,
+				A22B1694D1BB4EE3C4D9C033 /* OwnerVault.swift in Sources */,
 				7737DBD6113F68387154EC78 /* PlaybackHealth.swift in Sources */,
 				6BB572B7A9E69C80285110AE /* PlayerSession.swift in Sources */,
 				0E89F6B2D62814E6D5B448D6 /* Preferences.swift in Sources */,
@@ -768,6 +791,7 @@
 				8D08F262E4C75C9A7B84B17D /* ReplayStore.swift in Sources */,
 				51CB30CC84EB2F6154361721 /* ReplaysScreen.swift in Sources */,
 				87BD4EF94022E2057D35C8D7 /* RootScreen.swift in Sources */,
+				FA2AD87A5AEC2CDDF8F1FAC5 /* SFace.mlmodel in Sources */,
 				F730894A27E9A40302916E13 /* ScoreboardRow.swift in Sources */,
 				08349E7A2C724CDB7011195A /* SettingsScreen.swift in Sources */,
 				EFED4CBC16717D27A04C3C9B /* SportsInsightsViews.swift in Sources */,
@@ -926,6 +950,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/JRKANMac.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*]" = SFace.mlmodel;
 				INFOPLIST_FILE = "App/Info-iOS.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -999,6 +1024,7 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/JRKANMac.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphone*]" = SFace.mlmodel;
 				INFOPLIST_FILE = "App/Info-iOS.plist";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
