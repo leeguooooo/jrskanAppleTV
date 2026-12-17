@@ -5,43 +5,56 @@ import CoreAudio
 import SwiftUI
 import Vision
 
+/// Covers the window only when someone else can see it: a second face, or
+/// (in owner mode) one face that is clearly not the owner. The owner turning
+/// away, leaving or blocking the camera never covers; the cover stays until
+/// the owner alone asks to resume.
 struct PrivacyGate {
-    private var verifiedFace: (box: CGRect, time: Double)?
-    private var singleViewer = false
-    private var lastSample: Double?
-    private(set) var covered = true
+    /// What one camera frame says about who can see the screen.
+    enum Sighting: Equatable { case viewer, nobody, others, stranger, unknown }
 
-    // A partial observation may maintain an open window, never unlock one.
-    // Anchor to the last positive match, not the prior frame, to bound drift.
-    mutating func observeOwner(_ sample: CameraSample, template: OwnerTemplate?, at now: Double) {
-        if sample.accepted(ownerOnly: true, template: template) {
-            observe(1, at: now)
-            verifiedFace = sample.faceBox.map { ($0, now) }
-            return
+    static func sighting(_ sample: CameraSample, ownerOnly: Bool, template: OwnerTemplate?) -> Sighting {
+        switch sample.count {
+        case ..<0: return .unknown
+        case 0: return .nobody
+        case 1: break
+        default: return .others
         }
-        if !covered, !stale(at: now), template != nil, sample.count == 1,
-           sample.vector == nil, sample.pose == nil, let box = sample.faceBox,
-           let anchor = verifiedFace, now >= anchor.time, now - anchor.time < 1.5 {
-            let overlap = box.intersection(anchor.box)
-            let intersection = overlap.width * overlap.height
-            let union = box.width * box.height + anchor.box.width * anchor.box.height - intersection
-            if !overlap.isNull && union > 0 && intersection / union >= 0.6 {
-                lastSample = now
-                return
-            }
-        }
-        observe(0, at: now)
+        guard ownerOnly else { return .viewer }
+        if sample.accepted(ownerOnly: true, template: template) { return .viewer }
+        // Only a clean frontal read that fails the match counts as a stranger;
+        // a turned or half-hidden owner is merely unknown.
+        guard let template, template.isValid, let pose = sample.pose, pose.isValid,
+              let vector = sample.vector, vector.count == OwnerTemplate.dimensions,
+              vector.allSatisfy(\.isFinite)
+        else { return .unknown }
+        return template.matches(vector) ? .viewer : .stranger
     }
 
-    mutating func observe(_ count: Int, at now: Double) {
-        verifiedFace = nil
-        singleViewer = count == 1
-        if !singleViewer || stale(at: now) { covered = true }
+    /// Consecutive frames (8 per second) needed before covering, so a single
+    /// misdetection does not flash the cover.
+    static func framesToCover(_ sighting: Sighting) -> Int { sighting == .stranger ? 3 : 2 }
+
+    private var streak = 0
+    private var latest: Sighting = .unknown
+    private var lastSample: Double?
+    private(set) var covered = false
+
+    mutating func observe(_ sighting: Sighting, at now: Double) {
+        if stale(at: now) { streak = 0 }
+        switch sighting {
+        case .others, .stranger:
+            streak += 1
+            if streak >= Self.framesToCover(sighting) { covered = true }
+        case .viewer, .nobody: streak = 0
+        case .unknown: break
+        }
+        latest = sighting
         lastSample = now
     }
 
     func canResume(at now: Double) -> Bool {
-        covered && singleViewer && !stale(at: now)
+        covered && latest == .viewer && !stale(at: now)
     }
 
     mutating func resume(at now: Double) {
@@ -49,8 +62,7 @@ struct PrivacyGate {
     }
 
     func stale(at now: Double) -> Bool {
-        if let verifiedFace, now - verifiedFace.time >= 1.5 { return true }
-        return lastSample.map { now - $0 >= 1 } ?? true
+        lastSample.map { now - $0 >= 1 } ?? true
     }
 }
 
@@ -75,7 +87,7 @@ struct PrivacyIntroduction: ViewModifier {
                 Button("开启") { PrivacyGuard.shared.setEnabled(true) }
                 Button("暂不开启", role: .cancel) { PrivacyGuard.shared.setEnabled(false) }
             } message: {
-                Text("默认只检测人数，不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后点击「继续」恢复，耳机声音照常播放。")
+                Text("检测到旁边有其他人时，窗口换成终端画面；你自己转头、离开不会遮挡。不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后双击画面恢复，耳机声音照常播放。")
             }
     }
 }
@@ -255,8 +267,9 @@ final class PrivacyGuard: ObservableObject {
                     cancelEnrollment()
                     return
                 }
+                // No frames: keep whatever is showing. A covered window stays
+                // covered; an open one is not covered just because the camera paused.
                 if allowed && gate.stale(at: ProcessInfo.processInfo.systemUptime) {
-                    gate = PrivacyGate()
                     resetChallenge()
                     if enrolling { enrollment.reset() }
                 }
@@ -272,16 +285,12 @@ final class PrivacyGuard: ObservableObject {
         let previous = gate.covered
         if enrolling {
             if gate.stale(at: time) { enrollment.reset() }
-            gate.observe(0, at: time)
+            gate.observe(.unknown, at: time)
             collect(sample, at: time)
             return
         }
         if gate.stale(at: time) { resetChallenge() }
-        if ownerOnly {
-            gate.observeOwner(sample, template: template, at: time)
-        } else {
-            gate.observe(sample.count, at: time)
-        }
+        gate.observe(PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template), at: time)
         if !gate.canResume(at: time) { resetChallenge() }
         if var active = challenge, let pose = sample.pose, let template {
             if active.observe(pose, openEyes: template.openEyes, at: time) {
@@ -317,22 +326,26 @@ final class PrivacyGuard: ObservableObject {
         if ready != canResume { canResume = ready }
     }
 
+    /// The cover is up: someone else was seen, or the owner is enrolling.
+    private var shielded: Bool { enabled && (gate.covered || enrolling) }
+
     func refreshWindows() {
         updateButton()
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let ids = Set(scenes.map { $0.session.persistentIdentifier })
-        for (id, window) in covers where !enabled || !gate.covered || !ids.contains(id) {
+        for (id, window) in covers where !shielded || !ids.contains(id) {
             window.isHidden = true
             covers[id] = nil
         }
-        guard enabled && gate.covered else { return }
+        guard shielded else { return }
         for scene in scenes {
             let id = scene.session.persistentIdentifier
             guard covers[id] == nil else { continue }
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert + 10
-            let host = UIHostingController(rootView: PrivacyResumeButton(privacy: self))
-            host.view.backgroundColor = UIColor(white: 0.075, alpha: 1)
+            window.overrideUserInterfaceStyle = .dark
+            let host = UIHostingController(rootView: PrivacyCover(privacy: self))
+            host.view.backgroundColor = UIColor(TerminalStyle.background)
             window.rootViewController = host
             covers[id] = window
             window.isHidden = false
@@ -348,7 +361,7 @@ final class PrivacyGuard: ObservableObject {
     }
 
     private func updateAudio() {
-        let silence = enabled && gate.covered && !HeadphoneRoute.active
+        let silence = shielded && !HeadphoneRoute.active
         for player in players.allObjects {
             if silence && !player.isMuted {
                 player.isMuted = true
@@ -361,27 +374,37 @@ final class PrivacyGuard: ObservableObject {
     }
 }
 
-private struct PrivacyResumeButton: View {
+/// What a bystander sees: the same coding-agent terminal as the iPhone
+/// disguise, so the window looks like work rather than a blacked-out screen.
+/// Double-click to come back; nothing on it says "resume".
+private struct PrivacyCover: View {
     @ObservedObject var privacy: PrivacyGuard
 
     var body: some View {
-        VStack(spacing: 16) {
-            if privacy.enrolling {
+        if privacy.enrolling {
+            VStack(spacing: 16) {
                 Text("录入本人面容").font(.headline)
                 Text(privacy.instruction)
                 Text("请独自面对摄像头。完成后自动保存至本机钥匙串。")
                     .font(.caption).foregroundStyle(.secondary)
                 Button("取消") { privacy.cancelEnrollment() }
-            } else if !privacy.instruction.isEmpty {
-                Text(privacy.instruction)
-            } else {
-                Button("继续") { privacy.resume() }
-                    .disabled(!privacy.canResume)
             }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(white: 0.075).ignoresSafeArea())
+        } else {
+            DisguiseScreen(onRestore: { privacy.resume() })
+                .overlay(alignment: .bottomTrailing) {
+                    // The owner-mode head-turn prompt, dressed as terminal output.
+                    if !privacy.instruction.isEmpty {
+                        Text("› " + privacy.instruction)
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(TerminalStyle.dim)
+                            .padding(12)
+                    }
+                }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.large)
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -416,7 +439,6 @@ struct CameraSample {
     let count: Int
     var vector: [Float]?
     var pose: OwnerPose?
-    var faceBox: CGRect?
 
     func accepted(ownerOnly: Bool, template: OwnerTemplate?) -> Bool {
         guard count == 1 else { return false }
@@ -475,8 +497,7 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
                 let faces = try OwnerFaceDetector.observations(in: buffer)
                 if faces.count == 1, let model {
                     let features = try model.features(buffer: buffer, face: faces[0])
-                    sample = CameraSample(count: 1, vector: features?.vector, pose: features?.pose,
-                                          faceBox: faces[0].boundingBox)
+                    sample = CameraSample(count: 1, vector: features?.vector, pose: features?.pose)
                 } else {
                     sample = CameraSample(count: faces.count)
                 }

@@ -17,37 +17,64 @@ final class PrivacyGateTests: XCTestCase {
         XCTAssertEqual(preference.choice, false)
     }
 
-    func testSingleViewerNeverRevealsWithoutClick() {
-        for count in [-1, 0, 2, 3] {
-            var gate = PrivacyGate()
-            gate.resume(at: 0)
-            XCTAssertTrue(gate.covered)
-            gate.observe(1, at: 0)
-            gate.resume(at: 0.1)
-            XCTAssertFalse(gate.covered)
-            gate.observe(count, at: 0.2)
-            gate.resume(at: 0.3)
-            XCTAssertTrue(gate.covered)
-            for step in 1...30 {
-                gate.observe(1, at: Double(step) / 2)
-                XCTAssertTrue(gate.covered)
+    func testOwnerLookingAwayNeverCovers() {
+        var gate = PrivacyGate()
+        var t = 0.0
+        for sighting: PrivacyGate.Sighting in [.viewer, .nobody, .unknown, .nobody, .viewer, .unknown] {
+            for _ in 0..<20 {
+                gate.observe(sighting, at: t)
+                t += 0.125
+                XCTAssertFalse(gate.covered)
             }
-            gate.resume(at: 15.1)
-            XCTAssertFalse(gate.covered)
         }
+        // The camera pausing for a while does not cover either.
+        gate.observe(.nobody, at: t + 30)
+        XCTAssertFalse(gate.covered)
     }
 
-    func testInterruptedCameraRequiresFreshConfirmation() {
+    func testSecondFaceCoversUntilOwnerAloneResumes() {
         var gate = PrivacyGate()
-        gate.observe(1, at: 0)
-        gate.resume(at: 1)
+        gate.observe(.others, at: 0)
+        XCTAssertFalse(gate.covered, "one misdetected frame must not flash the cover")
+        gate.observe(.others, at: 0.125)
         XCTAssertTrue(gate.covered)
-        gate.observe(1, at: 2)
-        gate.resume(at: 2.1)
+        gate.observe(.others, at: 0.25)
+        gate.resume(at: 0.3)
+        XCTAssertTrue(gate.covered)
+        gate.observe(.nobody, at: 0.4)
+        gate.resume(at: 0.45)
+        XCTAssertTrue(gate.covered)
+        // Covered stays covered with the owner back, until asked.
+        for step in 1...20 { gate.observe(.viewer, at: 0.5 + Double(step) / 8) }
+        XCTAssertTrue(gate.covered)
+        XCTAssertFalse(gate.canResume(at: 10), "stale frames cannot resume")
+        gate.resume(at: 3.1)
         XCTAssertFalse(gate.covered)
-        gate.observe(1, at: 4)
+    }
+
+    func testStreakNeedsConsecutiveFrames() {
+        var gate = PrivacyGate()
+        for (i, sighting) in [PrivacyGate.Sighting.others, .viewer, .others, .nobody, .stranger, .stranger, .viewer]
+            .enumerated() {
+            gate.observe(sighting, at: Double(i) / 8)
+        }
+        XCTAssertFalse(gate.covered)
+        gate.observe(.others, at: 1)
+        gate.observe(.others, at: 3)
+        XCTAssertFalse(gate.covered, "frames across a camera gap are not consecutive")
+        gate.observe(.stranger, at: 3.125)
+        gate.observe(.stranger, at: 3.25)
         XCTAssertTrue(gate.covered)
-        XCTAssertTrue(gate.canResume(at: 4))
+    }
+
+    func testStrangerNeedsThreeFrames() {
+        var gate = PrivacyGate()
+        gate.observe(.stranger, at: 0)
+        gate.observe(.stranger, at: 0.125)
+        XCTAssertFalse(gate.covered)
+        gate.observe(.unknown, at: 0.25)
+        gate.observe(.stranger, at: 0.375)
+        XCTAssertTrue(gate.covered)
     }
 
     private var owner: [Float] { [1] + Array(repeating: 0, count: 127) }
@@ -92,47 +119,23 @@ final class PrivacyGateTests: XCTestCase {
         }
     }
 
-    func testBriefOcclusionOnlyMaintainsVerifiedPlayback() {
+    func testOnlyACleanMismatchIsAStranger() {
         let template = OwnerTemplate(vectors: Array(repeating: owner, count: 5), openEyes: 0.25)
-        let box = CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.4)
-        let viewer = CameraSample(count: 1, vector: owner, pose: front, faceBox: box)
-        let partial = CameraSample(count: 1, faceBox: box.offsetBy(dx: 0, dy: 0.04))
-        var gate = PrivacyGate()
-        gate.observeOwner(viewer, template: template, at: 0)
-        gate.observeOwner(partial, template: template, at: 0.1)
-        gate.resume(at: 0.2)
-        XCTAssertTrue(gate.covered)
-        gate.observeOwner(viewer, template: template, at: 1)
-        gate.resume(at: 1)
-        for t in [1.2, 1.7, 2.1, 2.4] {
-            gate.observeOwner(partial, template: template, at: t)
-            XCTAssertFalse(gate.covered)
-        }
-        var recovered = gate
-        recovered.observeOwner(viewer, template: template, at: 2.45)
-        XCTAssertFalse(recovered.covered)
-        XCTAssertTrue(gate.stale(at: 2.5))
-        gate.observeOwner(partial, template: template, at: 2.5)
-        XCTAssertTrue(gate.covered)
-        gate.observeOwner(viewer, template: template, at: 2.6)
-        XCTAssertTrue(gate.covered)
-    }
-
-    func testOcclusionCannotMaskIdentityOrCountChange() {
-        let template = OwnerTemplate(vectors: Array(repeating: owner, count: 5), openEyes: 0.25)
-        let box = CGRect(x: 0.2, y: 0.2, width: 0.3, height: 0.4)
-        for sample in [CameraSample(count: 1, vector: other, pose: front, faceBox: box),
-                       CameraSample(count: 1, faceBox: box.offsetBy(dx: 0.3, dy: 0)),
-                       CameraSample(count: 1), CameraSample(count: 0),
-                       CameraSample(count: 2), CameraSample(count: -1)] {
-            var gate = PrivacyGate()
-            gate.observeOwner(CameraSample(count: 1, vector: owner, pose: front, faceBox: box),
-                              template: template, at: 0)
-            gate.resume(at: 0)
-            gate.observeOwner(CameraSample(count: 1, faceBox: box), template: template, at: 0.1)
-            XCTAssertFalse(gate.covered)
-            gate.observeOwner(sample, template: template, at: 0.2)
-            XCTAssertTrue(gate.covered)
+        let cases: [(CameraSample, Bool, OwnerTemplate?, PrivacyGate.Sighting)] = [
+            (CameraSample(count: 1, vector: owner, pose: front), true, template, .viewer),
+            (CameraSample(count: 1, vector: other, pose: front), true, template, .stranger),
+            (CameraSample(count: 1), true, template, .unknown),
+            (CameraSample(count: 1, vector: other), true, template, .unknown),
+            (CameraSample(count: 1, vector: [.nan], pose: front), true, template, .unknown),
+            (CameraSample(count: 1, vector: other, pose: front), true, nil, .unknown),
+            (CameraSample(count: 1, vector: other, pose: front), false, nil, .viewer),
+            (CameraSample(count: 2, vector: owner, pose: front), true, template, .others),
+            (CameraSample(count: 2), false, nil, .others),
+            (CameraSample(count: 0), true, template, .nobody),
+            (CameraSample(count: -1), false, nil, .unknown),
+        ]
+        for (sample, ownerOnly, template, expected) in cases {
+            XCTAssertEqual(PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template), expected)
         }
     }
 }
