@@ -53,12 +53,11 @@ struct PrivacyGate {
         lastSample = now
     }
 
-    func canResume(at now: Double) -> Bool {
-        covered && latest == .viewer && !stale(at: now)
-    }
-
-    mutating func resume(at now: Double) {
-        if canResume(at: now) { covered = false }
+    /// One click anywhere on the cover. If someone else is still in view the
+    /// next frames cover it again, so there is no condition to wait for.
+    mutating func resume() {
+        covered = false
+        streak = 0
     }
 
     func stale(at now: Double) -> Bool {
@@ -87,7 +86,7 @@ struct PrivacyIntroduction: ViewModifier {
                 Button("开启") { PrivacyGuard.shared.setEnabled(true) }
                 Button("暂不开启", role: .cancel) { PrivacyGuard.shared.setEnabled(false) }
             } message: {
-                Text("检测到旁边有其他人时，窗口换成终端画面；你自己转头、离开不会遮挡。不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后双击画面恢复，耳机声音照常播放。")
+                Text("检测到旁边有其他人时，窗口换成终端画面；你自己转头、离开不会遮挡。不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后点一下画面就恢复，耳机声音照常播放。")
             }
     }
 }
@@ -98,7 +97,6 @@ final class PrivacyGuard: ObservableObject {
     private let preference = PrivacyPreference(defaults: .standard)
     var needsIntroduction: Bool { preference.choice == nil }
     @Published private(set) var enabled = false
-    @Published private(set) var canResume = false
     private var gate = PrivacyGate()
     private var camera: FaceCamera?
     private var monitor: Task<Void, Never>?
@@ -118,7 +116,6 @@ final class PrivacyGuard: ObservableObject {
     private var authorizing = false
     private var template: OwnerTemplate?
     private var enrollment = OwnerEnrollment(turnPositive: .random())
-    private var challenge: OwnerChallenge?
     private var enrollmentStarted = 0.0
     private var previouslyEnabled = false
 
@@ -205,11 +202,6 @@ final class PrivacyGuard: ObservableObject {
         configure(true)
     }
 
-    private func resetChallenge() {
-        challenge = nil
-        if !enrolling && !instruction.isEmpty { instruction = "" }
-    }
-
     private init() {
         hasTemplate = OwnerVault.read() != nil
         routeObserver = NotificationCenter.default.addObserver(
@@ -230,7 +222,7 @@ final class PrivacyGuard: ObservableObject {
 
     private func configure(_ value: Bool) {
         if !enrolling { preference.choice = value }
-        resetChallenge()
+        if !enrolling { instruction = "" }
         template = value && ownerOnly && !enrolling ? OwnerVault.read() : nil
         if value && ownerOnly && !enrolling && template == nil {
             issue = "面容不可用，请重新录入或切换到人数模式"
@@ -269,9 +261,8 @@ final class PrivacyGuard: ObservableObject {
                 }
                 // No frames: keep whatever is showing. A covered window stays
                 // covered; an open one is not covered just because the camera paused.
-                if allowed && gate.stale(at: ProcessInfo.processInfo.systemUptime) {
-                    resetChallenge()
-                    if enrolling { enrollment.reset() }
+                if allowed && enrolling && gate.stale(at: ProcessInfo.processInfo.systemUptime) {
+                    enrollment.reset()
                 }
                 refreshWindows()
                 updateAudio()
@@ -289,19 +280,7 @@ final class PrivacyGuard: ObservableObject {
             collect(sample, at: time)
             return
         }
-        if gate.stale(at: time) { resetChallenge() }
         gate.observe(PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template), at: time)
-        if !gate.canResume(at: time) { resetChallenge() }
-        if var active = challenge, let pose = sample.pose, let template {
-            if active.observe(pose, openEyes: template.openEyes, at: time) {
-                gate.resume(at: time)
-                resetChallenge()
-            } else {
-                challenge = active
-                if instruction != active.prompt { instruction = active.prompt }
-            }
-        }
-        updateButton()
         if previous != gate.covered {
             refreshWindows()
             updateAudio()
@@ -309,28 +288,16 @@ final class PrivacyGuard: ObservableObject {
     }
 
     fileprivate func resume() {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard enabled, !enrolling, !authorizing, gate.canResume(at: now) else { return }
-        if ownerOnly {
-            challenge = OwnerChallenge(turnPositive: .random())
-            instruction = challenge?.prompt ?? ""
-            return
-        }
-        gate.resume(at: now)
+        guard enabled, !enrolling else { return }
+        gate.resume()
         refreshWindows()
         updateAudio()
-    }
-
-    private func updateButton() {
-        let ready = enabled && gate.canResume(at: ProcessInfo.processInfo.systemUptime)
-        if ready != canResume { canResume = ready }
     }
 
     /// The cover is up: someone else was seen, or the owner is enrolling.
     private var shielded: Bool { enabled && (gate.covered || enrolling) }
 
     func refreshWindows() {
-        updateButton()
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         let ids = Set(scenes.map { $0.session.persistentIdentifier })
         for (id, window) in covers where !shielded || !ids.contains(id) {
@@ -376,7 +343,7 @@ final class PrivacyGuard: ObservableObject {
 
 /// What a bystander sees: the same coding-agent terminal as the iPhone
 /// disguise, so the window looks like work rather than a blacked-out screen.
-/// Double-click to come back; nothing on it says "resume".
+/// One click anywhere brings the match back.
 private struct PrivacyCover: View {
     @ObservedObject var privacy: PrivacyGuard
 
@@ -394,15 +361,14 @@ private struct PrivacyCover: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(white: 0.075).ignoresSafeArea())
         } else {
-            DisguiseScreen(onRestore: { privacy.resume() })
-                .overlay(alignment: .bottomTrailing) {
-                    // The owner-mode head-turn prompt, dressed as terminal output.
-                    if !privacy.instruction.isEmpty {
-                        Text("› " + privacy.instruction)
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundStyle(TerminalStyle.dim)
-                            .padding(12)
-                    }
+            DisguiseScreen()
+                // Above the terminal so a click never lands on its controls.
+                .overlay {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { privacy.resume() }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("恢复画面")
                 }
         }
     }

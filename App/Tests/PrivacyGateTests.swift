@@ -32,24 +32,29 @@ final class PrivacyGateTests: XCTestCase {
         XCTAssertFalse(gate.covered)
     }
 
-    func testSecondFaceCoversUntilOwnerAloneResumes() {
+    func testSecondFaceCoversUntilClicked() {
         var gate = PrivacyGate()
         gate.observe(.others, at: 0)
         XCTAssertFalse(gate.covered, "one misdetected frame must not flash the cover")
-        gate.observe(.others, at: 0.125)
+        gate.observe(.others, at: 0.07)
         XCTAssertTrue(gate.covered)
-        gate.observe(.others, at: 0.25)
-        gate.resume(at: 0.3)
+        // Covered stays covered after they leave, until clicked.
+        for step in 1...20 { gate.observe(.viewer, at: 0.07 + Double(step) / 15) }
         XCTAssertTrue(gate.covered)
-        gate.observe(.nobody, at: 0.4)
-        gate.resume(at: 0.45)
-        XCTAssertTrue(gate.covered)
-        // Covered stays covered with the owner back, until asked.
-        for step in 1...20 { gate.observe(.viewer, at: 0.5 + Double(step) / 8) }
-        XCTAssertTrue(gate.covered)
-        XCTAssertFalse(gate.canResume(at: 10), "stale frames cannot resume")
-        gate.resume(at: 3.1)
+        gate.resume()
         XCTAssertFalse(gate.covered)
+    }
+
+    func testClickWithSomeoneStillThereCoversAgain() {
+        var gate = PrivacyGate()
+        gate.observe(.others, at: 0)
+        gate.observe(.others, at: 0.07)
+        gate.resume()
+        XCTAssertFalse(gate.covered)
+        gate.observe(.others, at: 0.13)
+        XCTAssertFalse(gate.covered)
+        gate.observe(.others, at: 0.2)
+        XCTAssertTrue(gate.covered)
     }
 
     func testStreakNeedsConsecutiveFrames() {

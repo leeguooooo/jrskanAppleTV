@@ -79,8 +79,6 @@ final class Disguise: ObservableObject {
 /// default), /comments, /score and /players for the match that is playing,
 /// all dressed as the agent's output; the status line carries the score.
 struct DisguiseScreen: View {
-    /// Double-tap action; the Mac privacy cover resumes through it instead.
-    var onRestore: () -> Void = { Disguise.shared.set(false) }
     @ObservedObject private var session = PlayerSession.shared
     @StateObject private var feed = CommentFeedModel()
     @StateObject private var spareInsights = MatchInsightsModel()
@@ -94,8 +92,8 @@ struct DisguiseScreen: View {
             .background(TerminalStyle.background.ignoresSafeArea())
             .contentShape(Rectangle())
             // Double-tap anywhere to go back to the match.
-            .onTapGesture(count: 2) { onRestore() }
-            .accessibilityAction(named: "恢复") { onRestore() }
+            .onTapGesture(count: 2) { Disguise.shared.set(false) }
+            .accessibilityAction(named: "恢复") { Disguise.shared.set(false) }
             .task(id: match?.id) {
                 guard let model = session.model, CommentFeedModel.hasComments(model.match) else { return }
                 await feed.run(match: model.match, channels: model.resolvedChannels)
