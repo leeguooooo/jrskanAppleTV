@@ -10,7 +10,7 @@ enum TerminalStyle {
     static let bullet = Color(hex: 0x7FA37F)
     /// The comments window's text size, set with A−/A＋ or ⌘- / ⌘=.
     static let sizeKey = "commentsFontSize"
-    static let defaultSize = 12.0
+    static let defaultSize = 14.0
     static func adjustSize(by step: Double) {
         let current = UserDefaults.standard.object(forKey: sizeKey) as? Double ?? defaultSize
         UserDefaults.standard.set(min(22, max(10, current + step)), forKey: sizeKey)

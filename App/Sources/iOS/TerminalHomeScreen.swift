@@ -22,7 +22,9 @@ struct TerminalHomeScreen: View {
     @State private var prompt = ""
     @State private var showsSettings = false
     @State private var showsRecordings = false
-    @State private var showsReplays = false
+    @State private var showsReplayList = false
+    @AppStorage("macTerminalSplit") private var showsSplit = true
+    @ObservedObject private var session = PlayerSession.shared
     @FocusState private var promptFocused: Bool
     private let minuteTick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
 
@@ -31,9 +33,17 @@ struct TerminalHomeScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            block
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
+            GeometryReader { geometry in
+                HStack(spacing: 8) {
+                    block
+                    if showsSplit, geometry.size.width > 900, let match = commentsMatch {
+                        commentsBlock(match)
+                            .frame(width: min(560, max(340, geometry.size.width * 0.38)))
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.bottom, 8)
         }
         .background(C.window.ignoresSafeArea())
         .font(.system(size: size, design: .monospaced))
@@ -41,6 +51,7 @@ struct TerminalHomeScreen: View {
         .onReceive(minuteTick) { now = $0 }
         #if DEBUG
         // -route detail:<n> or detail:team=<name> opens that match, as in the normal layout.
+        .onAppear { if CommandLine.arguments.contains("-terminal-replays") { showsReplayList = true } }
         .onChange(of: model.isLoading) { _, loading in
             guard !loading, selection == nil, let target = DebugRoute.target(in: model.filteredMatches) else { return }
             select(target)
@@ -48,12 +59,8 @@ struct TerminalHomeScreen: View {
         #endif
         .onChange(of: prompt) { _, text in model.searchText = text.hasPrefix("/") ? "" : text }
         .onChange(of: model.filter) { _, _ in selection = nil }
-        .onChange(of: replayLauncher.waitsForSheet) { _, waits in if waits { showsReplays = false } }
         .sheet(isPresented: $showsSettings) { sheet { SettingsScreen() } close: { showsSettings = false } }
         .sheet(isPresented: $showsRecordings) { sheet { RecordingsScreen() } close: { showsRecordings = false } }
-        .sheet(isPresented: $showsReplays, onDismiss: { replayLauncher.sheetDidDismiss() }) {
-            sheet { ReplaysScreen().onAppear { replayLauncher.sheetIsUp = true } } close: { showsReplays = false }
-        }
     }
 
     private func sheet<Content: View>(@ViewBuilder _ content: () -> Content, close: @escaping () -> Void) -> some View {
@@ -101,7 +108,10 @@ struct TerminalHomeScreen: View {
                 Text(C.path).font(.system(size: size - 1)).foregroundStyle(C.dim)
                 Spacer()
                 HStack(spacing: 10) {
-                    Image(systemName: "rectangle.split.2x1"); Image(systemName: "rectangle.split.1x2")
+                    Button { showsSplit.toggle() } label: { Image(systemName: "rectangle.split.2x1") }
+                        .buttonStyle(.plain)
+                        .help("分屏看评论")
+                    Image(systemName: "rectangle.split.1x2")
                     Image(systemName: "arrow.up.left.and.arrow.down.right"); Image(systemName: "xmark")
                 }
                 .font(.system(size: size - 3)).foregroundStyle(C.faint)
@@ -133,7 +143,8 @@ struct TerminalHomeScreen: View {
                 doneLine
                 if appConfig.config.replay.enabled {
                     userLine("看一下回看录像")
-                    toolCall("Bash", "make replays --recent") { showsReplays = true }
+                    toolCall("Bash", "make replays --recent") { showsReplayList.toggle() }
+                    if showsReplayList { TerminalReplayLibrary() }
                 }
             }
             .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
@@ -247,6 +258,34 @@ struct TerminalHomeScreen: View {
         .disabled(model.isLoading)
     }
 
+    /// The match whose comments fill the right-hand block: the one picked in
+    /// the list, else the one playing. Only NBA and CBA have comments.
+    private var commentsMatch: LiveMatch? {
+        if let selection, CommentFeedModel.hasComments(selection) { return selection }
+        if let playing = session.model?.match, !playing.id.isEmpty, CommentFeedModel.hasComments(playing) { return playing }
+        return nil
+    }
+
+    /// A second Rex block beside the first, like a split pane.
+    private func commentsBlock(_ match: LiveMatch) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text("✳").foregroundStyle(C.claude)
+                Text("Claude Code").font(.system(size: size - 1, weight: .semibold))
+                Text(C.path + "/logs").font(.system(size: size - 1)).foregroundStyle(C.dim).lineLimit(1)
+                Spacer()
+                Button { showsSplit = false } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain)
+                    .font(.system(size: size - 3)).foregroundStyle(C.faint)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            TerminalCommentsPane(match: match).id(match.id)
+        }
+        .background(C.panel, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(C.border))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
     private func select(_ match: LiveMatch) {
         selectionToken = UUID()
         selection = match
@@ -312,7 +351,8 @@ struct TerminalHomeScreen: View {
             ("/refresh", { Task { await model.refresh() } }),
             ("/recordings", { showsRecordings = true }),
         ]
-        if appConfig.config.replay.enabled { commands.append(("/replays", { showsReplays = true })) }
+        if appConfig.config.replay.enabled { commands.append(("/replays", { showsReplayList = true })) }
+        commands.append(("/split", { showsSplit.toggle() }))
         commands.append(("/config", { showsSettings = true }))
         commands.append(("/gui", { terminalLook = false }))
         return commands
@@ -385,6 +425,7 @@ private struct TerminalChannels: View {
             guard model.channels == nil else { return }
             await model.loadChannels()
             guard !Task.isCancelled else { return }
+            CommentsWindow.channels[model.match.id] = model.resolvedChannels
             #if DEBUG
             if DebugRoute.raw?.hasPrefix("detail:") == true { return }
             #endif
@@ -426,6 +467,7 @@ private struct TerminalReplays: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 2) {
             switch replays.state {
             case .idle, .loading:
                 Text("      ⎿  replays: searching…").foregroundStyle(C.dim)
@@ -456,17 +498,151 @@ private struct TerminalReplays: View {
             }
         }
         .task { if replays.state == .idle { await replays.load() } }
-        .sheet(isPresented: Binding(get: { pendingIndex != nil }, set: { if !$0 { pendingIndex = nil } })) {
-            ReplayDisclaimerSheet(onAgree: {
+        if pendingIndex != nil {
+            TerminalDisclaimer {
                 if let index = pendingIndex { play(index) }
                 pendingIndex = nil
-            }, onDecline: { pendingIndex = nil })
+            } decline: { pendingIndex = nil }
+        }
         }
     }
 
     private func play(_ index: Int) {
         guard accepted else { pendingIndex = index; return }
         launcher.play(replays.videos, at: index, fixture: replays.match, preferences: preferences)
+    }
+}
+
+/// 回看 as command output: recent games, each opening to its uploads.
+private struct TerminalReplayLibrary: View {
+    @ObservedObject private var library = ReplayLibrary.shared
+    @ObservedObject private var launcher = ReplayLauncher.shared
+    @EnvironmentObject private var preferences: Preferences
+    @AppStorage(ReplayDisclaimer.storageKey) private var accepted = false
+    @State private var openGroup: ReplayGroup.ID?
+    private typealias C = TerminalLook
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !accepted {
+                TerminalDisclaimer(agree: {}, decline: nil)
+            } else if library.groups.isEmpty {
+                if library.isLoading {
+                    Text("  ⎿  fetching…").foregroundStyle(C.dim)
+                } else if let error = library.errorMessage {
+                    Button { Task { await library.refresh() } } label: {
+                        Text("  ⎿  error: \(error)  (retry)").foregroundStyle(C.red)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("  ⎿  0 rows").foregroundStyle(C.dim)
+                }
+            } else {
+                if let error = launcher.errorMessage { Text("  ⎿  error: \(error)").foregroundStyle(C.red) }
+                ForEach(library.groups) { group in
+                    Button { openGroup = openGroup == group.id ? nil : group.id } label: {
+                        HStack(spacing: 0) {
+                            Text(openGroup == group.id ? "  ▾ " : "  ▸ ").foregroundStyle(C.faint)
+                            Text(group.dayText()).foregroundStyle(C.dim).lineLimit(1).fixedSize()
+                            Text("  " + group.title).lineLimit(1)
+                            Text("  # " + group.partsSummary).foregroundStyle(C.faint).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if openGroup == group.id {
+                        ForEach(Array(group.videos.enumerated()), id: \.element.id) { index, video in
+                            Button {
+                                launcher.play(group.videos, at: index, fixture: nil, preferences: preferences)
+                            } label: {
+                                HStack(spacing: 0) {
+                                    Text("        r\(index + 1)) ").foregroundStyle(C.faint)
+                                    Text(video.part.label)
+                                        .foregroundStyle(launcher.openingID == video.id ? C.green : C.text)
+                                    Text("  " + ReplayVideo.durationText(video.duration)).foregroundStyle(C.dim)
+                                    Text("  @" + video.author).foregroundStyle(C.purple).lineLimit(1)
+                                    Text(launcher.openingID == video.id ? "  resolving…" : "").foregroundStyle(C.dim)
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(launcher.openingID != nil)
+                        }
+                    }
+                }
+            }
+        }
+        .task { await library.refreshIfStale() }
+    }
+}
+
+/// The 回看 terms as a confirmation prompt in the terminal.
+private struct TerminalDisclaimer: View {
+    let agree: () -> Void
+    let decline: (() -> Void)?
+    @AppStorage(ReplayDisclaimer.storageKey) private var accepted = false
+    private typealias C = TerminalLook
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("  ⎿  " + ReplayDisclaimer.title).foregroundStyle(C.yellow)
+            ForEach(Array(ReplayDisclaimer.points.enumerated()), id: \.offset) { index, point in
+                Text("     \(index + 1). " + point).foregroundStyle(C.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 16) {
+                Text("     Proceed?").foregroundStyle(C.text)
+                Button { accepted = true; agree() } label: { Text("[y] " + ReplayDisclaimer.agree).foregroundStyle(C.green) }
+                    .buttonStyle(.plain)
+                if let decline {
+                    Button(action: decline) { Text("[n] " + ReplayDisclaimer.decline).foregroundStyle(C.dim) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+/// Live comments in the right-hand block: the comments window's terminal
+/// view, fed the same way, without a window of its own.
+private struct TerminalCommentsPane: View {
+    let match: LiveMatch
+    @EnvironmentObject private var listModel: MatchListModel
+    @ObservedObject private var session = PlayerSession.shared
+    @StateObject private var feed = CommentFeedModel()
+    @StateObject private var insights = MatchInsightsModel()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var channels: [MatchSource]?
+
+    private var current: LiveMatch { listModel.matches.first { $0.id == match.id } ?? match }
+
+    var body: some View {
+        TerminalCommentsView(match: current, feed: feed, insights: insights, paneKey: "splitCommentsPane") { EmptyView() }
+            // Channels carrying Tencent's event ID find the comments; the
+            // listing's own entries usually lack it.
+            .task {
+                if let known = CommentsWindow.channels[match.id],
+                   TencentSportsClient.candidateMID(match: match, channels: known) != nil {
+                    channels = known
+                } else if let playing = session.model, playing.match.id == match.id, playing.channels != nil {
+                    channels = playing.resolvedChannels
+                } else {
+                    let loader = MatchPlaybackModel(match: match, preferences: listModel.preferences)
+                    await loader.loadChannels()
+                    guard !Task.isCancelled else { return }
+                    channels = loader.resolvedChannels
+                    CommentsWindow.channels[match.id] = loader.resolvedChannels
+                }
+            }
+            .task(id: "\(channels?.count ?? -1)-\(scenePhase == .background)") {
+                guard scenePhase != .background, let channels else { return }
+                await feed.run(match: current, channels: channels)
+            }
+            .task(id: "stats-\(channels?.count ?? -1)-\(scenePhase == .background)") {
+                guard scenePhase != .background, let channels else { return }
+                await insights.watch(match: current, channels: channels)
+            }
     }
 }
 
