@@ -21,8 +21,9 @@ struct TerminalHomeScreen: View {
     @State private var selectionToken = UUID()
     @State private var prompt = ""
     @State private var showsSettings = false
-    @State private var showsRecordings = false
     @State private var showsReplayList = false
+    @State private var showsConfig = false
+    @State private var showsRecordingList = false
     @AppStorage("macTerminalSplit") private var showsSplit = true
     @ObservedObject private var session = PlayerSession.shared
     @FocusState private var promptFocused: Bool
@@ -51,7 +52,10 @@ struct TerminalHomeScreen: View {
         .onReceive(minuteTick) { now = $0 }
         #if DEBUG
         // -route detail:<n> or detail:team=<name> opens that match, as in the normal layout.
-        .onAppear { if CommandLine.arguments.contains("-terminal-replays") { showsReplayList = true } }
+        .onAppear {
+            if CommandLine.arguments.contains("-terminal-replays") { showsReplayList = true }
+            if CommandLine.arguments.contains("-terminal-config") { showsConfig = true; showsRecordingList = true }
+        }
         .onChange(of: model.isLoading) { _, loading in
             guard !loading, selection == nil, let target = DebugRoute.target(in: model.filteredMatches) else { return }
             select(target)
@@ -59,8 +63,8 @@ struct TerminalHomeScreen: View {
         #endif
         .onChange(of: prompt) { _, text in model.searchText = text.hasPrefix("/") ? "" : text }
         .onChange(of: model.filter) { _, _ in selection = nil }
-        .sheet(isPresented: $showsSettings) { sheet { SettingsScreen() } close: { showsSettings = false } }
-        .sheet(isPresented: $showsRecordings) { sheet { RecordingsScreen() } close: { showsRecordings = false } }
+        // Signing in is the one page that stays graphical (the account center's own flow).
+        .sheet(isPresented: $showsSettings) { sheet { AccountScreen() } close: { showsSettings = false } }
     }
 
     private func sheet<Content: View>(@ViewBuilder _ content: () -> Content, close: @escaping () -> Void) -> some View {
@@ -127,6 +131,7 @@ struct TerminalHomeScreen: View {
     // MARK: - Transcript
 
     private var transcript: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if let match = model.continueMatch, model.filter != .recent {
@@ -146,11 +151,26 @@ struct TerminalHomeScreen: View {
                     toolCall("Bash", "make replays --recent") { showsReplayList.toggle() }
                     if showsReplayList { TerminalReplayLibrary() }
                 }
+                if showsRecordingList {
+                    userLine("/recordings").id("recordings")
+                    toolCall("Bash", "ls -lh ./recordings") { showsRecordingList = false }
+                    TerminalRecordings()
+                }
+                if showsConfig {
+                    userLine("/config").id("config")
+                    toolCall("Read", "~/.config/api-server/settings.toml") { showsConfig = false }
+                    TerminalSettings(openAccount: { showsSettings = true })
+                }
             }
             .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .defaultScrollAnchor(.top)
+        .onChange(of: showsConfig) { _, on in if on { withAnimation { proxy.scrollTo("config", anchor: .top) } } }
+        .onChange(of: showsRecordingList) { _, on in
+            if on { withAnimation { proxy.scrollTo("recordings", anchor: .top) } }
+        }
+        }
     }
 
     private var command: String {
@@ -349,11 +369,11 @@ struct TerminalHomeScreen: View {
     private var slashCommands: [(String, () -> Void)] {
         var commands: [(String, () -> Void)] = [
             ("/refresh", { Task { await model.refresh() } }),
-            ("/recordings", { showsRecordings = true }),
+            ("/recordings", { showsRecordingList = true }),
         ]
         if appConfig.config.replay.enabled { commands.append(("/replays", { showsReplayList = true })) }
         commands.append(("/split", { showsSplit.toggle() }))
-        commands.append(("/config", { showsSettings = true }))
+        commands.append(("/config", { showsConfig = true }))
         commands.append(("/gui", { terminalLook = false }))
         return commands
     }
@@ -643,6 +663,212 @@ private struct TerminalCommentsPane: View {
                 guard scenePhase != .background, let channels else { return }
                 await insights.watch(match: current, channels: channels)
             }
+    }
+}
+
+/// 设置 as a config file being read: click a value to flip it, click an
+/// action to run it.
+private struct TerminalSettings: View {
+    let openAccount: () -> Void
+    @EnvironmentObject private var model: MatchListModel
+    @EnvironmentObject private var preferences: Preferences
+    @EnvironmentObject private var account: AccountSession
+    @ObservedObject private var privacy = PrivacyGuard.shared
+    @AppStorage(TerminalLook.key) private var terminalLook = true
+    @State private var clearedHistory = false
+    private typealias C = TerminalLook
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            section("privacy", "摄像头防窥")
+            flag("camera_guard", privacy.enabled, "旁边有人时换成终端画面") { privacy.setEnabled(!privacy.enabled) }
+            flag("owner_only", privacy.ownerOnly, "只认你本人的脸") { privacy.selectOwnerMode(!privacy.ownerOnly) }
+            action(privacy.hasTemplate ? "re_enroll_face" : "enroll_face", "录入面容") { privacy.beginEnrollment() }
+            if privacy.hasTemplate { action("delete_face", "删除面容，改回只数人", C.red) { privacy.deleteOwner() } }
+            if let issue = privacy.issue { comment(issue, C.yellow) }
+
+            section("playback", "播放与刷新")
+            flag("auto_next_channel", preferences.autoNextChannel, "线路失效时自动换线") { preferences.autoNextChannel.toggle() }
+            flag("auto_refresh", preferences.autoRefresh, "赛程 5 分钟、比分 30 秒刷新") { preferences.autoRefresh.toggle() }
+            flag("terminal_look", terminalLook, "关掉就回到图形界面") { terminalLook.toggle() }
+
+            section("account", "账号")
+            Button(action: openAccount) {
+                HStack(spacing: 0) {
+                    Text("     user = ").foregroundStyle(C.text)
+                    Text("\"\(account.stored?.profile?.displayName ?? (account.stored == nil ? "guest" : "member"))\"").foregroundStyle(C.green)
+                    Text("   # 点开登录或管理账号").foregroundStyle(C.faint)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            section("favorites", "关注与记录")
+            if preferences.favoriteTeams.isEmpty {
+                comment("还没有关注球队")
+            } else {
+                ForEach(preferences.favoriteTeams.sorted(), id: \.self) { team in
+                    Button { preferences.toggleFavorite(team) } label: {
+                        HStack(spacing: 0) {
+                            Text("     team = ").foregroundStyle(C.text)
+                            Text("\"\(team)\"").foregroundStyle(C.green)
+                            Text("   # 点一下取消关注").foregroundStyle(C.faint)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if preferences.hasHistory || clearedHistory {
+                action(clearedHistory ? "clear_history  # done" : "clear_history", "清除关注与观看记录", C.red) {
+                    preferences.clearHistory()
+                    model.filter = .all
+                    clearedHistory = true
+                }
+            }
+            comment("version \(Self.versionText)")
+        }
+    }
+
+    private func section(_ name: String, _ note: String) -> some View {
+        HStack(spacing: 0) {
+            Text("  ⎿  [\(name)]").foregroundStyle(C.purple)
+            Text("   # " + note).foregroundStyle(C.faint)
+        }
+        .padding(.top, 4)
+    }
+
+    private func flag(_ key: String, _ value: Bool, _ note: String, toggle: @escaping () -> Void) -> some View {
+        Button(action: toggle) {
+            HStack(spacing: 0) {
+                Text("     \(key) = ").foregroundStyle(C.text)
+                Text(value ? "true" : "false").foregroundStyle(value ? C.green : C.red)
+                Text("   # " + note).foregroundStyle(C.faint)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func action(_ name: String, _ note: String, _ color: Color = C.blue, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 0) {
+                Text("     ").foregroundStyle(C.text)
+                Text("▶ \(name)").foregroundStyle(color)
+                Text("   # " + note).foregroundStyle(C.faint)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func comment(_ text: String, _ color: Color = C.faint) -> some View {
+        Text("     # " + text).foregroundStyle(color)
+    }
+
+    private static var versionText: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        let build = info?["CFBundleVersion"] as? String ?? ""
+        return build.isEmpty ? version : "\(version) (\(build))"
+    }
+}
+
+/// 录像 as a directory listing: running recordings first, then finished
+/// ones. Click a name to play it; stop, reveal and rm sit at the line's end.
+private struct TerminalRecordings: View {
+    @ObservedObject private var center = RecordingCenter.shared
+    @State private var playing: RecordingInfo?
+    @State private var confirmDelete: String?
+    private typealias C = TerminalLook
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            let running = center.recordings.filter { center.active[$0.id] != nil }
+            let finished = center.recordings.filter { center.active[$0.id] == nil }
+            if center.recordings.isEmpty {
+                Text("  ⎿  total 0   # 播放时在播放器顶部点「录像」开始录").foregroundStyle(C.dim)
+            } else {
+                Text("  ⎿  total \(center.recordings.count) · \(RecordingsScreen.byteText(center.totalBytes))")
+                    .foregroundStyle(C.dim)
+            }
+            ForEach(running) { info in
+                if let recorder = center.active[info.id] {
+                    TerminalActiveRecording(recorder: recorder, play: { playing = info }, stop: { center.stop(info.id) })
+                }
+            }
+            ForEach(finished) { info in
+                HStack(spacing: 0) {
+                    Button { playing = info } label: {
+                        HStack(spacing: 0) {
+                            Text("     " + info.startedAt.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()))
+                                .foregroundStyle(C.dim).lineLimit(1).fixedSize()
+                            Text("  " + info.title).lineLimit(1)
+                            Text("  " + detail(info)).foregroundStyle(C.faint).lineLimit(1)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 8)
+                    if center.videoURL(info) != nil {
+                        Button("open") { RecordingsScreen.reveal(center.videosDirectory) }
+                            .buttonStyle(.plain).foregroundStyle(C.blue)
+                    } else if center.exportErrors[info.id] != nil {
+                        Button("retry") { center.export(info.id) }.buttonStyle(.plain).foregroundStyle(C.yellow)
+                    }
+                    Button(confirmDelete == info.id ? "  rm? y" : "  rm") {
+                        if confirmDelete == info.id { center.delete(info.id); confirmDelete = nil } else { confirmDelete = info.id }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(C.red)
+                }
+            }
+        }
+        .fullScreenCover(item: $playing) { info in RecordingPlayerScreen(info: info) }
+    }
+
+    private func detail(_ info: RecordingInfo) -> String {
+        var parts = [RecordingsScreen.durationText(info.duration)]
+        if let progress = center.exporting[info.id] {
+            parts.append("mp4 \(Int(progress * 100))%")
+        } else if let error = center.exportErrors[info.id] {
+            parts.append(error)
+        } else if let video = center.videoURL(info) {
+            let size = (try? video.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(Int64.init) ?? 0
+            parts.append("mp4 " + RecordingsScreen.byteText(size))
+        } else {
+            parts.append(RecordingsScreen.byteText(info.bytes))
+        }
+        if info.gapCount > 0 { parts.append("\(info.gapCount) gaps") }
+        return "# " + parts.joined(separator: " · ")
+    }
+}
+
+private struct TerminalActiveRecording: View {
+    @ObservedObject var recorder: HLSRecorder
+    let play: () -> Void
+    let stop: () -> Void
+    private typealias C = TerminalLook
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: play) {
+                HStack(spacing: 0) {
+                    Text("     ● ").foregroundStyle(C.red)
+                    Text(recorder.info.title).lineLimit(1)
+                    Text("  # \(RecordingsScreen.durationText(recorder.info.duration)) · \(RecordingsScreen.byteText(recorder.info.bytes))"
+                         + (recorder.phase == .reconnecting ? " · reconnecting…" : " · recording"))
+                        .foregroundStyle(recorder.phase == .reconnecting ? C.yellow : C.faint).lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Spacer(minLength: 8)
+            Button("  stop", action: stop).buttonStyle(.plain).foregroundStyle(C.red)
+        }
     }
 }
 

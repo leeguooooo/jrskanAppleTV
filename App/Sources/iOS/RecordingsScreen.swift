@@ -205,7 +205,7 @@ private struct RecordingRow: View {
 /// Plays one recording: its MP4 when made, else the segments through the
 /// loopback server. Separate from
 /// `PlayerSession`, which belongs to the live stream.
-private struct RecordingPlayerScreen: View {
+struct RecordingPlayerScreen: View {
     let info: RecordingInfo
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
