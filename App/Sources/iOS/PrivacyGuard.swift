@@ -31,7 +31,7 @@ struct PrivacyGate {
         return template.matches(vector) ? .viewer : .stranger
     }
 
-    /// Consecutive frames (8 per second) needed before covering, so a single
+    /// Consecutive frames (15 per second) needed before covering, so a single
     /// misdetection does not flash the cover.
     static func framesToCover(_ sighting: Sighting) -> Int { sighting == .stranger ? 3 : 2 }
 
@@ -457,6 +457,8 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     private var model: OwnerFaceModel?
     init(recognize: Bool) { self.recognize = recognize }
     private var lastFrame = 0.0
+    /// 15 frames a second: two frames (the cover threshold) take about 0.13 s.
+    static let frameInterval = 1.0 / 15
     private var report: (@MainActor (CameraSample, Double) -> Void)?
 
     func start(_ report: @escaping @MainActor (CameraSample, Double) -> Void) {
@@ -488,7 +490,7 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastFrame >= 0.125, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+        guard now - lastFrame >= Self.frameInterval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let report else { return }
         lastFrame = now
         let sample: CameraSample
