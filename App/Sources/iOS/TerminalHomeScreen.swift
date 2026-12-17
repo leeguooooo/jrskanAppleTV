@@ -14,6 +14,7 @@ struct TerminalHomeScreen: View {
     @ObservedObject private var appConfig = AppConfigStore.shared
     @ObservedObject private var replayLauncher = ReplayLauncher.shared
     @AppStorage(TerminalLook.key) private var terminalLook = true
+    @AppStorage(TerminalLook.sizeKey) private var size = TerminalLook.defaultSize
 
     @State private var now = Date()
     @State private var selection: LiveMatch?
@@ -35,7 +36,7 @@ struct TerminalHomeScreen: View {
                 .padding(.bottom, 8)
         }
         .background(C.window.ignoresSafeArea())
-        .font(C.font)
+        .font(.system(size: size, design: .monospaced))
         .foregroundStyle(C.text)
         .onReceive(minuteTick) { now = $0 }
         #if DEBUG
@@ -67,17 +68,17 @@ struct TerminalHomeScreen: View {
     /// its leading edge, hence the inset.
     private var topBar: some View {
         HStack(spacing: 14) {
-            Image(systemName: "laptopcomputer").font(.system(size: 13)).foregroundStyle(C.dim)
+            Image(systemName: "laptopcomputer").font(.system(size: size)).foregroundStyle(C.dim)
             VStack(alignment: .leading, spacing: 1) {
-                Text("api-refactor").font(.system(size: 12, weight: .medium))
-                Text("This Mac").font(.system(size: 10)).foregroundStyle(C.dim)
+                Text("api-refactor").font(.system(size: size - 1, weight: .medium))
+                Text("This Mac").font(.system(size: size - 3)).foregroundStyle(C.dim)
             }
             HStack(spacing: 7) {
-                Text("✳").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                    .frame(width: 18, height: 18)
+                Text("✳").font(.system(size: size - 2, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: size + 5, height: size + 5)
                     .background(C.claude, in: RoundedRectangle(cornerRadius: 4))
-                Text("Claude Code").font(.system(size: 12, weight: .medium))
-                Text(C.path).font(.system(size: 12)).foregroundStyle(C.dim).lineLimit(1)
+                Text("Claude Code").font(.system(size: size - 1, weight: .medium))
+                Text(C.path).font(.system(size: size - 1)).foregroundStyle(C.dim).lineLimit(1)
             }
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(C.tab, in: RoundedRectangle(cornerRadius: 7))
@@ -86,24 +87,24 @@ struct TerminalHomeScreen: View {
             HStack(spacing: 18) {
                 Image(systemName: "eye"); Image(systemName: "command"); Image(systemName: "plus")
             }
-            .font(.system(size: 13)).foregroundStyle(C.dim)
+            .font(.system(size: size)).foregroundStyle(C.dim)
         }
         .padding(.leading, 84).padding(.trailing, 18)
-        .frame(height: 46)
+        .frame(height: size * 3.4)
     }
 
     private var block: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text("✳").foregroundStyle(C.claude)
-                Text("Claude Code").font(.system(size: 12, weight: .semibold))
-                Text(C.path).font(.system(size: 12)).foregroundStyle(C.dim)
+                Text("Claude Code").font(.system(size: size - 1, weight: .semibold))
+                Text(C.path).font(.system(size: size - 1)).foregroundStyle(C.dim)
                 Spacer()
                 HStack(spacing: 10) {
                     Image(systemName: "rectangle.split.2x1"); Image(systemName: "rectangle.split.1x2")
                     Image(systemName: "arrow.up.left.and.arrow.down.right"); Image(systemName: "xmark")
                 }
-                .font(.system(size: 10)).foregroundStyle(C.faint)
+                .font(.system(size: size - 3)).foregroundStyle(C.faint)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             transcript
@@ -130,6 +131,10 @@ struct TerminalHomeScreen: View {
                 filterLine
                 schedule
                 doneLine
+                if appConfig.config.replay.enabled {
+                    userLine("看一下回看录像")
+                    toolCall("Bash", "make replays --recent") { showsReplays = true }
+                }
             }
             .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -209,14 +214,17 @@ struct TerminalHomeScreen: View {
         let selected = selection?.id == match.id
         return Button { select(match) } label: {
             HStack(spacing: 0) {
-                Text(status.isLive ? "  ● " : "    ").foregroundStyle(C.green)
-                Text(C.clock(match.time)).foregroundStyle(C.dim).frame(width: 52, alignment: .leading)
-                Text(match.league).lineLimit(1).foregroundStyle(C.purple).frame(width: 110, alignment: .leading)
-                Text(match.homeTeam).lineLimit(1).frame(width: 150, alignment: .trailing)
+                Text(status.isLive ? "  ● " : "    ").foregroundStyle(C.green).fixedSize()
+                Text(C.clock(match.time)).foregroundStyle(C.dim).lineLimit(1).fixedSize().frame(width: size * 4.2, alignment: .leading)
+                Text(match.league).lineLimit(1).foregroundStyle(C.purple).frame(width: size * 7, alignment: .leading)
+                Text(match.homeTeam).lineLimit(1).truncationMode(.head)
+                    .frame(minWidth: size * 4, idealWidth: size * 10, maxWidth: size * 10, alignment: .trailing)
                 Text(match.scoreText.map { " \($0) " } ?? "  vs  ")
                     .foregroundStyle(match.scoreText == nil ? C.faint : C.bright)
-                Text(match.awayTeam).lineLimit(1).frame(width: 150, alignment: .leading)
-                Text(C.state(status)).foregroundStyle(status.isLive ? C.green : C.dim).lineLimit(1)
+                    .lineLimit(1).fixedSize()
+                Text(match.awayTeam).lineLimit(1)
+                    .frame(minWidth: size * 4, idealWidth: size * 10, maxWidth: size * 10, alignment: .leading)
+                Text(C.state(status)).foregroundStyle(status.isLive ? C.green : C.dim).lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 2)
@@ -288,7 +296,7 @@ struct TerminalHomeScreen: View {
                 }
             }
         }
-        .font(.system(size: 11, design: .monospaced))
+        .font(.system(size: size - 1.5, design: .monospaced))
     }
 
     private func meter(_ value: Double, _ color: Color) -> some View {
@@ -322,6 +330,7 @@ struct TerminalHomeScreen: View {
 /// Opening it starts the suggested channel, as the normal layout does.
 private struct TerminalChannels: View {
     @StateObject private var model: MatchPlaybackModel
+    @Environment(\.openWindow) private var openWindow
     private typealias C = TerminalLook
 
     init(match: LiveMatch, preferences: Preferences) {
@@ -348,6 +357,13 @@ private struct TerminalChannels: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if CommentFeedModel.hasComments(model.match) {
+                    Button {
+                        CommentsWindow.channels[model.match.id] = model.resolvedChannels
+                        openWindow(id: CommentsWindow.sceneID, value: model.match.id)
+                    } label: { line("comments  # 评论小窗", C.blue) }
+                    .buttonStyle(.plain)
+                }
                 let channels = model.resolvedChannels
                 ForEach(channels.indices, id: \.self) { index in
                     Button { Task { await model.startManualPlayback(at: index) } } label: {
@@ -364,6 +380,7 @@ private struct TerminalChannels: View {
                 }
             }
         }
+        .modifier(ReplayFooter(match: model.match))
         .task {
             guard model.channels == nil else { return }
             await model.loadChannels()
@@ -371,6 +388,8 @@ private struct TerminalChannels: View {
             #if DEBUG
             if DebugRoute.raw?.hasPrefix("detail:") == true { return }
             #endif
+            // A finished match opens on its replays, not a dead live channel.
+            guard MatchSchedule.status(for: model.match) != .finished else { return }
             await model.startSuggestedPlayback()
         }
         .onChange(of: model.playback?.id) { _, _ in
@@ -383,11 +402,85 @@ private struct TerminalChannels: View {
     }
 }
 
+/// Puts a finished match's replays under its channel lines.
+private struct ReplayFooter: ViewModifier {
+    let match: LiveMatch
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            content
+            if MatchReplays.isEligible(match) { TerminalReplays(match: match) }
+        }
+    }
+}
+
+/// 回放 for one finished match, as more tool output under its row.
+private struct TerminalReplays: View {
+    @StateObject private var replays: MatchReplays
+    @ObservedObject private var launcher = ReplayLauncher.shared
+    @EnvironmentObject private var preferences: Preferences
+    @AppStorage(ReplayDisclaimer.storageKey) private var accepted = false
+    @State private var pendingIndex: Int?
+    private typealias C = TerminalLook
+
+    init(match: LiveMatch) { _replays = StateObject(wrappedValue: MatchReplays(match: match)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            switch replays.state {
+            case .idle, .loading:
+                Text("      ⎿  replays: searching…").foregroundStyle(C.dim)
+            case .failed(let message):
+                Button { Task { await replays.load() } } label: {
+                    Text("      ⎿  replays: \(message)  (retry)").foregroundStyle(C.red)
+                }
+                .buttonStyle(.plain)
+            case .loaded where replays.videos.isEmpty:
+                Text("      ⎿  replays: none yet").foregroundStyle(C.dim)
+            case .loaded:
+                Text("      ⎿  replays:").foregroundStyle(C.dim)
+                if let error = launcher.errorMessage { Text("        error: \(error)").foregroundStyle(C.red) }
+                ForEach(Array(replays.videos.enumerated()), id: \.element.id) { index, video in
+                    Button { play(index) } label: {
+                        HStack(spacing: 0) {
+                            Text("        r\(index + 1)) ").foregroundStyle(C.faint)
+                            Text(video.part.label).foregroundStyle(launcher.openingID == video.id ? C.green : C.text)
+                            Text("  " + ReplayVideo.durationText(video.duration)).foregroundStyle(C.dim)
+                            Text("  # " + video.title).foregroundStyle(C.faint).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(launcher.openingID != nil)
+                }
+            }
+        }
+        .task { if replays.state == .idle { await replays.load() } }
+        .sheet(isPresented: Binding(get: { pendingIndex != nil }, set: { if !$0 { pendingIndex = nil } })) {
+            ReplayDisclaimerSheet(onAgree: {
+                if let index = pendingIndex { play(index) }
+                pendingIndex = nil
+            }, onDecline: { pendingIndex = nil })
+        }
+    }
+
+    private func play(_ index: Int) {
+        guard accepted else { pendingIndex = index; return }
+        launcher.play(replays.videos, at: index, fixture: replays.match, preferences: preferences)
+    }
+}
+
 /// Colours and helpers for 终端外观, matched to Rex's dark theme.
 enum TerminalLook {
     static let key = "macTerminalLook"
     static let path = "~/github.com/api-server"
-    static let font = Font.system(size: 12.5, design: .monospaced)
+    /// Text size, ⌘= / ⌘- in the 画面 menu.
+    static let sizeKey = "macTerminalFontSize"
+    static let defaultSize = 15.0
+    static func adjustSize(by step: Double) {
+        let current = UserDefaults.standard.object(forKey: sizeKey) as? Double ?? defaultSize
+        UserDefaults.standard.set(min(24, max(11, current + step)), forKey: sizeKey)
+    }
 
     static let window = Color(red: 0.055, green: 0.055, blue: 0.063)
     static let panel = Color(red: 0.07, green: 0.07, blue: 0.078)
