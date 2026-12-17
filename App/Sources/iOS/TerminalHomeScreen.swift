@@ -1,0 +1,444 @@
+#if targetEnvironment(macCatalyst)
+import SwiftUI
+
+/// 终端外观: the Mac main window dressed as a Rex terminal running a coding
+/// agent, so opening the app at work looks like opening a terminal. The
+/// schedule is the agent's command output; click a row to play it (the
+/// suggested channel starts at once, the rest are listed under it), click the
+/// filter flags to switch category, and type in the prompt to search. Slash
+/// commands in the prompt (or the hints under it) open settings, recordings,
+/// replays, refresh, or go back to the normal layout.
+struct TerminalHomeScreen: View {
+    @EnvironmentObject private var model: MatchListModel
+    @EnvironmentObject private var preferences: Preferences
+    @ObservedObject private var appConfig = AppConfigStore.shared
+    @ObservedObject private var replayLauncher = ReplayLauncher.shared
+    @AppStorage(TerminalLook.key) private var terminalLook = true
+
+    @State private var now = Date()
+    @State private var selection: LiveMatch?
+    @State private var selectionToken = UUID()
+    @State private var prompt = ""
+    @State private var showsSettings = false
+    @State private var showsRecordings = false
+    @State private var showsReplays = false
+    @FocusState private var promptFocused: Bool
+    private let minuteTick = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+
+    private typealias C = TerminalLook
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            block
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+        }
+        .background(C.window.ignoresSafeArea())
+        .font(C.font)
+        .foregroundStyle(C.text)
+        .onReceive(minuteTick) { now = $0 }
+        #if DEBUG
+        // -route detail:<n> or detail:team=<name> opens that match, as in the normal layout.
+        .onChange(of: model.isLoading) { _, loading in
+            guard !loading, selection == nil, let target = DebugRoute.target(in: model.filteredMatches) else { return }
+            select(target)
+        }
+        #endif
+        .onChange(of: prompt) { _, text in model.searchText = text.hasPrefix("/") ? "" : text }
+        .onChange(of: model.filter) { _, _ in selection = nil }
+        .onChange(of: replayLauncher.waitsForSheet) { _, waits in if waits { showsReplays = false } }
+        .sheet(isPresented: $showsSettings) { sheet { SettingsScreen() } close: { showsSettings = false } }
+        .sheet(isPresented: $showsRecordings) { sheet { RecordingsScreen() } close: { showsRecordings = false } }
+        .sheet(isPresented: $showsReplays, onDismiss: { replayLauncher.sheetDidDismiss() }) {
+            sheet { ReplaysScreen().onAppear { replayLauncher.sheetIsUp = true } } close: { showsReplays = false }
+        }
+    }
+
+    private func sheet<Content: View>(@ViewBuilder _ content: () -> Content, close: @escaping () -> Void) -> some View {
+        NavigationStack {
+            content().toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", action: close) } }
+        }
+    }
+
+    // MARK: - Rex chrome
+
+    /// The session bar across the top. The window's traffic lights sit at
+    /// its leading edge, hence the inset.
+    private var topBar: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "laptopcomputer").font(.system(size: 13)).foregroundStyle(C.dim)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("api-refactor").font(.system(size: 12, weight: .medium))
+                Text("This Mac").font(.system(size: 10)).foregroundStyle(C.dim)
+            }
+            HStack(spacing: 7) {
+                Text("✳").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(C.claude, in: RoundedRectangle(cornerRadius: 4))
+                Text("Claude Code").font(.system(size: 12, weight: .medium))
+                Text(C.path).font(.system(size: 12)).foregroundStyle(C.dim).lineLimit(1)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(C.tab, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(C.border))
+            Spacer()
+            HStack(spacing: 18) {
+                Image(systemName: "eye"); Image(systemName: "command"); Image(systemName: "plus")
+            }
+            .font(.system(size: 13)).foregroundStyle(C.dim)
+        }
+        .padding(.leading, 84).padding(.trailing, 18)
+        .frame(height: 46)
+    }
+
+    private var block: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text("✳").foregroundStyle(C.claude)
+                Text("Claude Code").font(.system(size: 12, weight: .semibold))
+                Text(C.path).font(.system(size: 12)).foregroundStyle(C.dim)
+                Spacer()
+                HStack(spacing: 10) {
+                    Image(systemName: "rectangle.split.2x1"); Image(systemName: "rectangle.split.1x2")
+                    Image(systemName: "arrow.up.left.and.arrow.down.right"); Image(systemName: "xmark")
+                }
+                .font(.system(size: 10)).foregroundStyle(C.faint)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            transcript
+            promptArea
+        }
+        .background(C.panel, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(C.border))
+    }
+
+    // MARK: - Transcript
+
+    private var transcript: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if let match = model.continueMatch, model.filter != .recent {
+                    userLine("继续上次的任务")
+                    toolCall("Resume", "\(match.homeTeam) vs \(match.awayTeam)") { select(match) }
+                    if selection?.id == match.id, !model.visibleMatches.contains(where: { $0.id == match.id }) {
+                        channelLines(match)
+                    }
+                }
+                userLine(command)
+                toolCall("Bash", command) { Task { await model.refresh() } }
+                filterLine
+                schedule
+                doneLine
+            }
+            .padding(.horizontal, 14).padding(.top, 4).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .defaultScrollAnchor(.top)
+    }
+
+    private var command: String {
+        var parts = ["make status --today"]
+        if model.filter != .all { parts.append("--filter " + C.flag(model.filter)) }
+        if !model.searchText.isEmpty { parts.append("--grep \"\(model.searchText)\"") }
+        return parts.joined(separator: " ")
+    }
+
+    private func userLine(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Text("❯").foregroundStyle(C.dim)
+            Text(text)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3).padding(.horizontal, 6)
+        .background(C.userBar)
+        .padding(.horizontal, -6)
+    }
+
+    private func toolCall(_ tool: String, _ argument: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text("●").foregroundStyle(C.green)
+                (Text(tool).bold() + Text("(\(argument))").foregroundStyle(C.text))
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var filterLine: some View {
+        HStack(spacing: 14) {
+            Text("  ⎿ ").foregroundStyle(C.faint)
+            ForEach(model.availableFilters) { filter in
+                Button { model.filter = filter } label: {
+                    Text("--\(C.flag(filter)) \(model.categoryCounts[filter] ?? 0)")
+                        .foregroundStyle(model.filter == filter ? C.blue : C.dim)
+                        .underline(model.filter == filter)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var schedule: some View {
+        let rows = model.filter == .recent || !model.searchText.isEmpty
+            ? model.visibleMatches : model.sections.flatMap(\.matches)
+        if model.isLoading && model.matches.isEmpty {
+            Text("     fetching…").foregroundStyle(C.dim)
+        } else if let error = model.errorMessage, model.matches.isEmpty {
+            Text("     error: \(error)").foregroundStyle(C.red)
+        } else if rows.isEmpty {
+            Text("     0 rows").foregroundStyle(C.dim)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                if let error = model.errorMessage {
+                    Text("     warning: \(error)（下面是上次的结果）").foregroundStyle(C.yellow)
+                }
+                ForEach(rows) { match in
+                    row(match)
+                    if selection?.id == match.id { channelLines(match) }
+                }
+            }
+        }
+    }
+
+    private func row(_ match: LiveMatch) -> some View {
+        let status = MatchSchedule.status(for: match, now: now)
+        let selected = selection?.id == match.id
+        return Button { select(match) } label: {
+            HStack(spacing: 0) {
+                Text(status.isLive ? "  ● " : "    ").foregroundStyle(C.green)
+                Text(C.clock(match.time)).foregroundStyle(C.dim).frame(width: 52, alignment: .leading)
+                Text(match.league).lineLimit(1).foregroundStyle(C.purple).frame(width: 110, alignment: .leading)
+                Text(match.homeTeam).lineLimit(1).frame(width: 150, alignment: .trailing)
+                Text(match.scoreText.map { " \($0) " } ?? "  vs  ")
+                    .foregroundStyle(match.scoreText == nil ? C.faint : C.bright)
+                Text(match.awayTeam).lineLimit(1).frame(width: 150, alignment: .leading)
+                Text(C.state(status)).foregroundStyle(status.isLive ? C.green : C.dim).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 2)
+            .background(selected ? C.userBar : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func channelLines(_ match: LiveMatch) -> some View {
+        TerminalChannels(match: match, preferences: preferences).id(selectionToken)
+    }
+
+    private var doneLine: some View {
+        Button { Task { await model.refresh() } } label: {
+            Text(model.isLoading ? "✻ Running… (esc to interrupt)" : "✻ Churned for 4s · done \(C.doneTime(model.lastUpdated))")
+                .foregroundStyle(C.dim)
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isLoading)
+    }
+
+    private func select(_ match: LiveMatch) {
+        selectionToken = UUID()
+        selection = match
+    }
+
+    // MARK: - Prompt and status line
+
+    private var promptArea: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Rectangle().fill(C.border).frame(height: 1)
+            HStack(spacing: 8) {
+                Text("❯").foregroundStyle(C.dim)
+                TextField("", text: $prompt)
+                    .textFieldStyle(.plain)
+                    .focused($promptFocused)
+                    .onSubmit(runPrompt)
+            }
+            .padding(.vertical, 4)
+            Rectangle().fill(C.border).frame(height: 1)
+            statusLine
+        }
+        .padding(.horizontal, 14).padding(.bottom, 10)
+        .contentShape(Rectangle())
+        .onTapGesture { promptFocused = true }
+    }
+
+    private var statusLine: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("7d").foregroundStyle(C.dim)
+                meter(0.59, C.green)
+                Text("59%").foregroundStyle(C.yellow)
+                Text("|").foregroundStyle(C.faint)
+                Text("Opus 5.5").foregroundStyle(C.claude)
+                Text("|").foregroundStyle(C.faint)
+                Text("ctx 41%").foregroundStyle(C.dim)
+            }
+            HStack(spacing: 6) {
+                Text("⎇ main ●").foregroundStyle(C.dim)
+                Text("· api-server").foregroundStyle(C.dim)
+                Text("+128 -46").foregroundStyle(C.green)
+            }
+            HStack(spacing: 10) {
+                Text("▸▸ accept edits on").foregroundStyle(C.purple)
+                ForEach(slashCommands, id: \.0) { name, action in
+                    Button(name, action: action).buttonStyle(.plain).foregroundStyle(C.faint)
+                }
+            }
+        }
+        .font(.system(size: 11, design: .monospaced))
+    }
+
+    private func meter(_ value: Double, _ color: Color) -> some View {
+        ZStack(alignment: .leading) {
+            Rectangle().fill(C.faint.opacity(0.5))
+            Rectangle().fill(color).frame(width: 80 * value)
+        }
+        .frame(width: 80, height: 6)
+    }
+
+    private var slashCommands: [(String, () -> Void)] {
+        var commands: [(String, () -> Void)] = [
+            ("/refresh", { Task { await model.refresh() } }),
+            ("/recordings", { showsRecordings = true }),
+        ]
+        if appConfig.config.replay.enabled { commands.append(("/replays", { showsReplays = true })) }
+        commands.append(("/config", { showsSettings = true }))
+        commands.append(("/gui", { terminalLook = false }))
+        return commands
+    }
+
+    private func runPrompt() {
+        let text = prompt.trimmingCharacters(in: .whitespaces)
+        guard text.hasPrefix("/") else { return }
+        if let command = slashCommands.first(where: { $0.0 == text }) { command.1() }
+        prompt = ""
+    }
+}
+
+/// The selected match's channels, listed under its row as the tool's output.
+/// Opening it starts the suggested channel, as the normal layout does.
+private struct TerminalChannels: View {
+    @StateObject private var model: MatchPlaybackModel
+    private typealias C = TerminalLook
+
+    init(match: LiveMatch, preferences: Preferences) {
+        if let playing = PlayerSession.shared.model, playing.match.id == match.id {
+            _model = StateObject(wrappedValue: playing)
+        } else {
+            _model = StateObject(wrappedValue: MatchPlaybackModel(match: match, preferences: preferences))
+        }
+    }
+
+    private var isPlayingHere: Bool { PlayerSession.shared.model === model && model.playback != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if model.match.sources.isEmpty {
+                line("no channels yet", C.dim)
+            } else if model.isLoadingChannels {
+                line("resolving channels…", C.dim)
+            } else {
+                if let error = model.errorMessage { line("error: \(error)", C.red) }
+                if isPlayingHere {
+                    Button { PlayerSession.shared.show(model, userInitiated: true) } label: {
+                        line("attach  (\(model.playback?.sourceName ?? ""))", C.green)
+                    }
+                    .buttonStyle(.plain)
+                }
+                let channels = model.resolvedChannels
+                ForEach(channels.indices, id: \.self) { index in
+                    Button { Task { await model.startManualPlayback(at: index) } } label: {
+                        HStack(spacing: 0) {
+                            Text("        \(index + 1)) ").foregroundStyle(C.faint)
+                            Text(channels[index].name)
+                                .foregroundStyle(model.playback?.sourceName == channels[index].name ? C.green : C.text)
+                            Text("  # " + model.subtitle(for: channels[index], index: index)).foregroundStyle(C.faint)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .task {
+            guard model.channels == nil else { return }
+            await model.loadChannels()
+            guard !Task.isCancelled else { return }
+            #if DEBUG
+            if DebugRoute.raw?.hasPrefix("detail:") == true { return }
+            #endif
+            await model.startSuggestedPlayback()
+        }
+        .onChange(of: model.playback?.id) { _, _ in
+            if model.playback != nil { PlayerSession.shared.show(model) }
+        }
+    }
+
+    private func line(_ text: String, _ color: Color) -> some View {
+        Text("      ⎿  " + text).foregroundStyle(color)
+    }
+}
+
+/// Colours and helpers for 终端外观, matched to Rex's dark theme.
+enum TerminalLook {
+    static let key = "macTerminalLook"
+    static let path = "~/github.com/api-server"
+    static let font = Font.system(size: 12.5, design: .monospaced)
+
+    static let window = Color(red: 0.055, green: 0.055, blue: 0.063)
+    static let panel = Color(red: 0.07, green: 0.07, blue: 0.078)
+    static let tab = Color(red: 0.12, green: 0.12, blue: 0.13)
+    static let border = Color(red: 0.17, green: 0.17, blue: 0.19)
+    static let userBar = Color(red: 0.16, green: 0.16, blue: 0.17)
+    static let text = Color(red: 0.84, green: 0.84, blue: 0.84)
+    static let bright = Color.white
+    static let dim = Color(red: 0.52, green: 0.52, blue: 0.54)
+    static let faint = Color(red: 0.36, green: 0.36, blue: 0.38)
+    static let claude = Color(red: 0.85, green: 0.47, blue: 0.34)
+    static let green = Color(red: 0.42, green: 0.75, blue: 0.45)
+    static let blue = Color(red: 0.49, green: 0.62, blue: 0.92)
+    static let purple = Color(red: 0.69, green: 0.58, blue: 0.86)
+    static let yellow = Color(red: 0.87, green: 0.74, blue: 0.38)
+    static let red = Color(red: 0.89, green: 0.42, blue: 0.40)
+
+    static func flag(_ filter: SportFilter) -> String {
+        switch filter {
+        case .all: return "all"
+        case .basketball: return "nba"
+        case .badminton: return "bwf"
+        case .football: return "fifa"
+        case .hot: return "hot"
+        case .followed: return "starred"
+        case .recent: return "recent"
+        }
+    }
+
+    /// "12-17 10:30" → "10:30".
+    static func clock(_ raw: String) -> String {
+        raw.split(separator: " ").last.map(String.init) ?? raw
+    }
+
+    static func state(_ status: MatchStatus) -> String {
+        switch status {
+        case .live(let label): return "  running " + label
+        case .upcoming(let minutes): return minutes <= 60 ? "  queued · \(minutes)m" : "  queued"
+        case .scheduled: return "  queued"
+        case .interrupted(let label): return "  paused " + label
+        case .finished: return "  exited 0"
+        case .unknown: return ""
+        }
+    }
+
+    static func doneTime(_ date: Date?) -> String {
+        guard let date else { return "—" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
+    }
+}
+#endif

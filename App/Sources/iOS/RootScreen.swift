@@ -20,14 +20,29 @@ struct RootScreen: View {
     @ObservedObject private var handoff = LayoutHandoff.shared
     @ObservedObject private var coverPlayer = CoverPlayerPresence.shared
     @State private var heldCompact: Bool?
+    #if targetEnvironment(macCatalyst)
+    @AppStorage(TerminalLook.key) private var terminalLook = true
+    #endif
 
     private var fitsCompact: Bool { horizontalSizeClass != .regular }
+
+    private var usesTerminalLook: Bool {
+        #if targetEnvironment(macCatalyst)
+        return terminalLook
+        #else
+        return false
+        #endif
+    }
     private var isCompact: Bool { heldCompact ?? fitsCompact }
 
     var body: some View {
         Group {
             if isCompact {
                 CompactHomeScreen()
+            } else if usesTerminalLook {
+                #if targetEnvironment(macCatalyst)
+                TerminalHomeScreen()
+                #endif
             } else {
                 RegularMatchListScreen()
             }

@@ -86,6 +86,7 @@
 		7DDD5D2FF9BDAA34910FC371 /* VT323-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FD97803B30D06075AF921BCE /* VT323-Regular.ttf */; };
 		80DBE1F70734F7FCFDE78F80 /* TouchPlayerScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09A18FB18C33A913FFA7E500 /* TouchPlayerScreen.swift */; };
 		834CD340BE59F19DFD356CEB /* AccountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 071872DE8F6E5DF11D72C255 /* AccountTests.swift */; };
+		84444D7CA3275B7975793F56 /* TerminalHomeScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EB2B6D5D0EE44D53CA71790 /* TerminalHomeScreen.swift */; };
 		870E32850D6B8C0D1762C9B1 /* ChakraPetch-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C91064A03F121E128758A8E1 /* ChakraPetch-SemiBold.ttf */; };
 		87BD4EF94022E2057D35C8D7 /* RootScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EEEAA3631E8CB62F93052A1 /* RootScreen.swift */; };
 		8A32FF6B2EFBFE2E5E54B671 /* TSRemuxer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55476F4897370F67347A7543 /* TSRemuxer.swift */; };
@@ -198,6 +199,7 @@
 		3182FA6FA19422F8C514EF6D /* AccountStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountStore.swift; sourceTree = "<group>"; };
 		360FFFDC057D1157C1FE7A27 /* ChakraPetch-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "ChakraPetch-Bold.ttf"; sourceTree = "<group>"; };
 		39356D84442C30F7B046BF13 /* AccountAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountAPI.swift; sourceTree = "<group>"; };
+		3EB2B6D5D0EE44D53CA71790 /* TerminalHomeScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalHomeScreen.swift; sourceTree = "<group>"; };
 		423BF4E949A39E0F05368991 /* OrientationController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationController.swift; sourceTree = "<group>"; };
 		433E554BBB621B9217E1746E /* PrivacyGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivacyGateTests.swift; sourceTree = "<group>"; };
 		493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreboardRow.swift; sourceTree = "<group>"; };
@@ -313,6 +315,7 @@
 				2EEEAA3631E8CB62F93052A1 /* RootScreen.swift */,
 				493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */,
 				C253D69C104183CC136B6570 /* SettingsScreen.swift */,
+				3EB2B6D5D0EE44D53CA71790 /* TerminalHomeScreen.swift */,
 				5EC0EE40097AF2B9448CB59D /* TouchDesign.swift */,
 				09A18FB18C33A913FFA7E500 /* TouchPlayerScreen.swift */,
 			);
@@ -798,6 +801,7 @@
 				9E519C204229261351A60C8B /* StreamResolver.swift in Sources */,
 				8A32FF6B2EFBFE2E5E54B671 /* TSRemuxer.swift in Sources */,
 				00CC000A595F1509DAB4BE26 /* TencentSports.swift in Sources */,
+				84444D7CA3275B7975793F56 /* TerminalHomeScreen.swift in Sources */,
 				4B7D566FEA8A5038A38271C9 /* TouchDesign.swift in Sources */,
 				80DBE1F70734F7FCFDE78F80 /* TouchPlayerScreen.swift in Sources */,
 				4EABA9B4275F12B9A57F5423 /* WeiboClient.swift in Sources */,
