@@ -96,7 +96,11 @@ struct TerminalHomeScreen: View {
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(C.border))
             Spacer()
             HStack(spacing: 18) {
-                Image(systemName: "eye"); Image(systemName: "command"); Image(systemName: "plus")
+                // One click back to the normal window (⇧⌘T, /gui do the same).
+                Button { terminalLook = false } label: { Image(systemName: "eye") }
+                    .buttonStyle(.plain)
+                    .help("切换到图形界面 ⇧⌘T")
+                Image(systemName: "command"); Image(systemName: "plus")
             }
             .font(.system(size: size)).foregroundStyle(C.dim)
         }

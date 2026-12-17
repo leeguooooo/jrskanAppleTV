@@ -5,6 +5,9 @@ import SwiftUI
 /// cards out in an adaptive grid, so a full-width iPad shows two per row and a
 /// half-screen window falls back to one without a separate code path.
 struct RegularMatchListScreen: View {
+    #if targetEnvironment(macCatalyst)
+    @AppStorage(TerminalLook.key) private var terminalLook = true
+    #endif
     @EnvironmentObject private var model: MatchListModel
     @EnvironmentObject private var preferences: Preferences
     @ObservedObject private var appConfig = AppConfigStore.shared
@@ -121,6 +124,16 @@ struct RegularMatchListScreen: View {
         .navigationTitle("leeguoo sports")
         .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
         .toolbar {
+            #if targetEnvironment(macCatalyst)
+            ToolbarItem {
+                Button {
+                    terminalLook = true
+                } label: {
+                    Label("终端外观", systemImage: "apple.terminal")
+                }
+                .help("切换到终端外观 ⇧⌘T")
+            }
+            #endif
             if appConfig.config.replay.enabled {
                 ToolbarItem {
                     Button {
