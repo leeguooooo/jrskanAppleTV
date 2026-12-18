@@ -401,13 +401,29 @@ struct TouchPlayerScreen: View {
             if !model.isReplay {
                 DanmakuChip(insights: model.insights)
             }
-            // Only states that are on earn a chip: a running recording, a
-            // dimmed or covered picture. Everything else is in 更多.
-            if recordings.recorder(forMatch: model.match.id) != nil && !model.isReplay {
-                RecordControl(model: model)
+            // The everyday controls stay out, each with a word; the rest is in 更多.
+            if !isUpright {
+                Button { withAnimation(.snappy) { showsStatistics.toggle() } } label: {
+                    Label("数据", systemImage: "chart.bar.xaxis").textChip(on: showsStatistics)
+                }
+                .help("右侧展开比分和技术统计")
+                Button { session.fillsScreen.toggle() } label: {
+                    Label("铺满", systemImage: "crop").textChip(on: session.fillsScreen)
+                }
+                .help(session.fillsScreen ? "恢复完整画面" : "铺满窗口，裁掉黑边")
             }
-            if session.isCovered || session.dimming > 0 || session.codeVeil > 0 {
-                PictureDimmingMenu(session: session)
+            #if targetEnvironment(macCatalyst)
+            Button { session.pinsWindow = session.mainWindow.setFloating(!session.pinsWindow) } label: {
+                Label("置顶", systemImage: session.pinsWindow ? "pin.fill" : "pin").textChip(on: session.pinsWindow)
+            }
+            .help(session.pinsWindow ? "取消置顶" : "窗口盖在其他窗口上面")
+            if !model.isReplay && CommentFeedModel.hasComments(model.match) {
+                DesktopDanmakuButton(match: model.match, channels: model.resolvedChannels)
+            }
+            #endif
+            PictureDimmingMenu(session: session)
+            if !model.isReplay {
+                RecordControl(model: model)
             }
             PlayerMoreMenu(session: session, model: model, showsStatistics: $showsStatistics,
                            isUpright: isUpright, isPhoneSideways: isPhoneSideways, open: $moreOpen)
@@ -464,7 +480,7 @@ private struct PlayerMoreMenu: View {
         }
         .foregroundStyle(open ? Palette.onAccent : Palette.primaryText)
         .accessibilityLabel("更多操作")
-        .help("数据、铺满、置顶、评论、桌面弹幕、亮度、录像")
+        .help("评论小窗、代码伪装、遮住画面")
         .popover(isPresented: $open) {
             PlayerMorePanel(session: session, model: model, showsStatistics: $showsStatistics,
                             isUpright: isUpright, isPhoneSideways: isPhoneSideways, close: { open = false })
@@ -481,38 +497,18 @@ private struct PlayerMorePanel: View {
     let isUpright: Bool
     let isPhoneSideways: Bool
     let close: () -> Void
-    @ObservedObject private var center = RecordingCenter.shared
     #if targetEnvironment(macCatalyst)
-    @ObservedObject private var danmaku = DesktopDanmaku.shared
     @Environment(\.openWindow) private var openWindow
     #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if !isUpright {
-                row("比赛数据", detail: "右侧展开比分和技术统计", icon: "chart.bar.xaxis", on: showsStatistics) {
-                    withAnimation(.snappy) { showsStatistics.toggle() }
-                    close()
-                }
-                row("铺满窗口", detail: "裁掉黑边", icon: "crop", on: session.fillsScreen) {
-                    session.fillsScreen.toggle()
-                }
-            }
             #if targetEnvironment(macCatalyst)
-            row("窗口置顶", detail: "盖在其他窗口上面", icon: "pin", on: session.pinsWindow) {
-                session.pinsWindow = session.mainWindow.setFloating(!session.pinsWindow)
-            }
             if !model.isReplay && CommentFeedModel.hasComments(model.match) {
-                divider
                 row("评论小窗", detail: "单独一个窗口看评论，可置顶", icon: "text.bubble", on: nil) {
                     CommentsWindow.channels[model.match.id] = model.resolvedChannels
                     openWindow(id: CommentsWindow.sceneID, value: model.match.id)
                     close()
-                }
-                row("桌面弹幕", detail: "评论飘在整个屏幕上  ⇧⌘D", icon: "captions.bubble",
-                    on: danmaku.isOn(model.match)) {
-                    CommentsWindow.channels[model.match.id] = model.resolvedChannels
-                    danmaku.toggle(model.match)
                 }
             }
             #endif
@@ -523,19 +519,6 @@ private struct PlayerMorePanel: View {
                     close()
                 }
             }
-            divider
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Label("画面亮度", systemImage: "sun.max")
-                    Spacer()
-                    Text("\(Int(((1 - session.dimming) * 100).rounded()))%").monospacedDigit()
-                        .foregroundStyle(Palette.secondaryText)
-                }
-                Slider(value: Binding(get: { 1 - session.dimming },
-                                      set: { session.isCovered = false; session.dimming = 1 - $0 }),
-                       in: (1 - PlayerSession.maxDimming)...1)
-            }
-            .padding(.horizontal, 10).padding(.vertical, 6)
             row("代码伪装", detail: "画面上滚动改代码的 diff", icon: "chevron.left.forwardslash.chevron.right",
                 on: session.codeVeil > 0) {
                 session.setCodeVeil(on: session.codeVeil == 0)
@@ -549,9 +532,9 @@ private struct PlayerMorePanel: View {
                 Disguise.shared.set(true)
             }
             #endif
-            divider
             if model.isReplay {
                 if let video = model.currentReplay {
+                    divider
                     ShareLink(item: video.shareURL, subject: Text(video.displayTitle),
                               message: Text("\(video.displayTitle) 回放")) {
                         Label("分享这段回放", systemImage: "square.and.arrow.up")
@@ -559,25 +542,6 @@ private struct PlayerMorePanel: View {
                             .padding(.horizontal, 10).padding(.vertical, 8)
                     }
                 }
-            } else if let recorder = center.recorder(forMatch: model.match.id) {
-                if let playing = model.playback, playing.index != recorder.sourceIndex,
-                   recorder.sources.indices.contains(playing.index) {
-                    row("改录当前线路", detail: playing.sourceName, icon: "arrow.triangle.swap", on: nil) {
-                        recorder.switchSource(to: playing.index)
-                    }
-                }
-                row("停止录像", detail: RecordingsScreen.durationText(recorder.info.duration),
-                    icon: "stop.circle", on: nil) {
-                    RecordingCenter.shared.stop(recorder.id)
-                }
-            } else {
-                row("录像", detail: "边看边录，录完在「录像」里", icon: "record.circle", on: nil) {
-                    guard let playback = model.playback else { return }
-                    center.start(match: model.match, sources: model.resolvedChannels,
-                                 index: playback.index, streamURL: playback.url)
-                    close()
-                }
-                .disabled(model.playback == nil)
             }
         }
         .font(.subheadline)
@@ -753,8 +717,8 @@ private struct PictureDimmingMenu: View {
                 Image(systemName: session.isCovered ? "eye.slash" : session.dimming > 0 ? "sun.min" : "sun.max")
                 if session.isCovered {
                     Text("已遮住")
-                } else if session.dimming > 0 {
-                    Text("\(Int(((1 - session.dimming) * 100).rounded()))%")
+                } else {
+                    Text("亮度 \(Int(((1 - session.dimming) * 100).rounded()))%")
                 }
                 if session.codeVeil > 0 { Image(systemName: "chevron.left.forwardslash.chevron.right") }
             }
@@ -818,6 +782,14 @@ private struct PictureDimmingMenu: View {
 }
 
 extension View {
+    /// A control over the picture with its name spelled out.
+    func textChip(on: Bool = false) -> some View {
+        font(.footnote.weight(.semibold))
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .foregroundStyle(on ? Palette.onAccent : Palette.primaryText)
+            .playerChip(highlighted: on)
+    }
+
     /// Warm smoked-glass chip for controls over the picture.
     func playerChip(highlighted: Bool = false) -> some View {
         background(highlighted ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Color(hex: 0x1A1714).opacity(0.72)),
