@@ -304,10 +304,14 @@ final class PrivacyGuard: ObservableObject {
             window.isHidden = true
             covers[id] = nil
         }
+        // 桌面弹幕 spans the whole screen: hide it rather than cover it.
+        for scene in scenes where DesktopDanmaku.shared.sceneIDs.contains(scene.session.persistentIdentifier) {
+            scene.windows.forEach { $0.isHidden = shielded }
+        }
         guard shielded else { return }
         for scene in scenes {
             let id = scene.session.persistentIdentifier
-            guard covers[id] == nil else { continue }
+            guard covers[id] == nil, !DesktopDanmaku.shared.sceneIDs.contains(id) else { continue }
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert + 10
             window.overrideUserInterfaceStyle = .dark

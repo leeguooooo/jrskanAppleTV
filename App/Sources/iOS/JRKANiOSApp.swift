@@ -44,6 +44,11 @@ struct JRKANiOSApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Palette.accent)
         }
+
+        WindowGroup("", id: DesktopDanmaku.sceneID, for: String.self) { $matchID in
+            DesktopDanmakuScreen(matchID: matchID)
+                .environmentObject(model)
+        }
         #else
         mainWindow
         #endif
@@ -117,10 +122,22 @@ struct JRKANiOSApp: App {
 private struct PictureCommands: Commands {
     @ObservedObject private var privacy = PrivacyGuard.shared
     @AppStorage(TerminalLook.key) private var terminalLook = true
+    @ObservedObject private var danmaku = DesktopDanmaku.shared
+    @ObservedObject private var session = PlayerSession.shared
     var body: some Commands {
         CommandMenu("画面") {
             Toggle("终端外观", isOn: $terminalLook)
                 .keyboardShortcut("t", modifiers: [.command, .shift])
+            Divider()
+            Button(danmaku.matchID == nil ? "桌面弹幕（正在播的比赛）" : "关闭桌面弹幕") {
+                if danmaku.matchID != nil { danmaku.stop() } else if let match = danmaku.menuMatch { danmaku.toggle(match) }
+            }
+            .keyboardShortcut("d", modifiers: [.command, .shift])
+            .disabled(danmaku.matchID == nil && danmaku.menuMatch == nil)
+            Button("桌面弹幕 字大一点") { DesktopDanmaku.adjustSize(by: 2) }
+                .disabled(danmaku.matchID == nil)
+            Button("桌面弹幕 字小一点") { DesktopDanmaku.adjustSize(by: -2) }
+                .disabled(danmaku.matchID == nil)
             Divider()
             Toggle("摄像头防窥", isOn: privacy.binding)
             Toggle("仅本人可见", isOn: privacy.ownerBinding)

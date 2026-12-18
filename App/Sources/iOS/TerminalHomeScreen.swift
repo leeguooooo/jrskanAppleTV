@@ -395,6 +395,7 @@ struct TerminalHomeScreen: View {
 private struct TerminalChannels: View {
     @StateObject private var model: MatchPlaybackModel
     @Environment(\.openWindow) private var openWindow
+    @ObservedObject private var danmaku = DesktopDanmaku.shared
     private typealias C = TerminalLook
 
     init(match: LiveMatch, preferences: Preferences) {
@@ -426,6 +427,14 @@ private struct TerminalChannels: View {
                         CommentsWindow.channels[model.match.id] = model.resolvedChannels
                         openWindow(id: CommentsWindow.sceneID, value: model.match.id)
                     } label: { line("comments  # 评论小窗", C.blue) }
+                    .buttonStyle(.plain)
+                    Button {
+                        CommentsWindow.channels[model.match.id] = model.resolvedChannels
+                        danmaku.toggle(model.match)
+                    } label: {
+                        line(danmaku.isOn(model.match) ? "danmaku   # 桌面弹幕：开（再点关，⇧⌘D 也行）" : "danmaku   # 桌面弹幕：全屏飘过，鼠标点不到",
+                             danmaku.isOn(model.match) ? C.green : C.blue)
+                    }
                     .buttonStyle(.plain)
                 }
                 let channels = model.resolvedChannels

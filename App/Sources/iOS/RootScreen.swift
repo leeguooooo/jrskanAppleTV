@@ -22,6 +22,8 @@ struct RootScreen: View {
     @State private var heldCompact: Bool?
     #if targetEnvironment(macCatalyst)
     @AppStorage(TerminalLook.key) private var terminalLook = true
+    @Environment(\.openWindow) private var openWindow
+    @EnvironmentObject private var listEnv: MatchListModel
     #endif
 
     private var fitsCompact: Bool { horizontalSizeClass != .regular }
@@ -48,6 +50,23 @@ struct RootScreen: View {
             }
         }
         .onChange(of: isCompact) { _, _ in handoff.pending = handoff.openMatch }
+        #if targetEnvironment(macCatalyst)
+        .onAppear { DesktopDanmaku.shared.openWindow = openWindow }
+        #endif
+        #if targetEnvironment(macCatalyst) && DEBUG
+        // `-desktop-danmaku`: fly the first live NBA/CBA match's comments.
+        .task {
+            guard CommandLine.arguments.contains("-desktop-danmaku") else { return }
+            for _ in 0..<60 {
+                if let match = listEnv.matches.first(where: { MatchSchedule.status(for: $0).isLive && CommentFeedModel.hasComments($0) }) {
+                    NSLog("desktop-danmaku: %@ vs %@", match.homeTeam, match.awayTeam)
+                    DesktopDanmaku.shared.start(match)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        #endif
         .onChange(of: session.isPresented) { _, presented in
             if presented { heldCompact = fitsCompact } else { releaseHeldLayout() }
         }

@@ -49,6 +49,7 @@
 		40831480C17A6D8977F39DF5 /* ReplayDownloadsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9064E9DE39587B66C8D03EA3 /* ReplayDownloadsScreen.swift */; };
 		41102F8E5D95270A3A034F97 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = E667E76B2B895B5D0789174A /* OFL.txt */; };
 		41725E6CAC51CC3A899C4D51 /* MultiSports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 883755772EBC4743103B1657 /* MultiSports.swift */; };
+		467E2273529F0137CC03ECE8 /* DesktopDanmaku.swift in Sources */ = {isa = PBXBuildFile; fileRef = 598111653D5E872F879BB870 /* DesktopDanmaku.swift */; };
 		4781755EC10AB831D82864F7 /* MatchDataViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20084C4028DD8400105B30FE /* MatchDataViews.swift */; };
 		4B7D566FEA8A5038A38271C9 /* TouchDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0EE40097AF2B9448CB59D /* TouchDesign.swift */; };
 		4CF7D02FE21F8B286A1709CD /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18C6543E468B4065A6EC744 /* Models.swift */; };
@@ -211,6 +212,7 @@
 		56E61F5FA5C6DA9FAFE3F363 /* Replay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Replay.swift; sourceTree = "<group>"; };
 		5737CD59BE66872A1BCC1150 /* TencentSportsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TencentSportsTests.swift; sourceTree = "<group>"; };
 		581B4B353F8C9863B02DF5F1 /* JRKANiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = JRKANiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		598111653D5E872F879BB870 /* DesktopDanmaku.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopDanmaku.swift; sourceTree = "<group>"; };
 		5E8E107D8CD442023791E379 /* WeiboClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeiboClient.swift; sourceTree = "<group>"; };
 		5EC0EE40097AF2B9448CB59D /* TouchDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDesign.swift; sourceTree = "<group>"; };
 		624EF5584288107D4B442797 /* RecordingCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingCenter.swift; sourceTree = "<group>"; };
@@ -298,6 +300,7 @@
 				FBBC2F2E1C239E31FAEBB2D0 /* CompactHomeScreen.swift */,
 				4C74CD530550FAFE75466DF7 /* CompactMatchListScreen.swift */,
 				7FFD81C1588FB4E59CFA7DAA /* ConfigBanner.swift */,
+				598111653D5E872F879BB870 /* DesktopDanmaku.swift */,
 				C5A5FEDB7AAADC6624A11A27 /* Disguise.swift */,
 				B3E988F6A8A71368B65E0BA6 /* JRKANiOSApp.swift */,
 				0234E27651736E182F447240 /* MatchDetailScreen.swift */,
@@ -758,6 +761,7 @@
 				E6A8B7C32F9CA9E80E7FF1A2 /* ConfigBanner.swift in Sources */,
 				CBB66786093D305B9D3CC12C /* DebugRoute.swift in Sources */,
 				0C5B37767FC281475F00701C /* DesignSystem.swift in Sources */,
+				467E2273529F0137CC03ECE8 /* DesktopDanmaku.swift in Sources */,
 				50A0D6C951653ADCD28B8602 /* DeviceSignIn.swift in Sources */,
 				520420A18CE2F0354C3600B6 /* Disguise.swift in Sources */,
 				9DA3F097D02CF73DC0CB802D /* HLSPlaylist.swift in Sources */,
