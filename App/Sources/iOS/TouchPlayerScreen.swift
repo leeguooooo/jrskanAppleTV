@@ -35,6 +35,7 @@ struct TouchPlayerScreen: View {
     @State private var controlsHovered = false
     /// 更多 is open: the row (its anchor) stays until it closes.
     @State private var moreOpen = false
+    @AppStorage(PlayerStatusCorner.key) private var showsClock = true
     @ObservedObject private var recordings = RecordingCenter.shared
     #if targetEnvironment(macCatalyst) && DEBUG
     @Environment(\.openWindow) private var openWindow
@@ -331,6 +332,17 @@ struct TouchPlayerScreen: View {
                 .opacity(danmakuVisibility)
                 .ignoresSafeArea()
             codeVeil
+            #if !targetEnvironment(macCatalyst)
+            // Sideways the system status bar is gone; keep the time and the
+            // battery in a quiet corner so a long game does not hide them.
+            if !isUpright && showsClock && !session.isCovered {
+                PlayerStatusCorner(emphasized: controlsVisible)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, 6)
+                    .padding(.trailing, 14)
+                    .allowsHitTesting(false)
+            }
+            #endif
         }
     }
 
@@ -383,7 +395,26 @@ struct TouchPlayerScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    /// The full row when it fits; on a narrow screen (an upright phone)
+    /// 亮度 and an idle 录像 move into 更多 so nothing is pushed off screen.
     private var overlay: some View {
+        ViewThatFits(in: .horizontal) {
+            overlayRow(compact: false)
+            overlayRow(compact: true)
+        }
+
+        .labelStyle(.titleAndIcon)
+        .foregroundStyle(Palette.primaryText)
+        #if targetEnvironment(macCatalyst)
+        // Below AVKit's own top bar (close, picture in picture, volume).
+        .padding(.top, 56)
+        .onHover { controlsHovered = $0; if $0 { showControls() } }
+        #else
+        .padding(.top, 10)
+        #endif
+    }
+
+    private func overlayRow(compact: Bool) -> some View {
         HStack(spacing: 8) {
             if !isUpright {
                 // Upright, 关闭 sits in the score strip under the picture.
@@ -421,22 +452,67 @@ struct TouchPlayerScreen: View {
                 DesktopDanmakuButton(match: model.match, channels: model.resolvedChannels)
             }
             #endif
-            PictureDimmingMenu(session: session)
-            if !model.isReplay {
+            if !compact || session.isCovered || session.dimming > 0 || session.codeVeil > 0 {
+                PictureDimmingMenu(session: session)
+            }
+            if !model.isReplay && (!compact || recordings.recorder(forMatch: model.match.id) != nil) {
                 RecordControl(model: model)
             }
             PlayerMoreMenu(session: session, model: model, showsStatistics: $showsStatistics,
-                           isUpright: isUpright, isPhoneSideways: isPhoneSideways, open: $moreOpen)
+                           isUpright: isUpright, isPhoneSideways: isPhoneSideways, compact: compact,
+                           open: $moreOpen)
         }
-        .labelStyle(.titleAndIcon)
-        .foregroundStyle(Palette.primaryText)
-        #if targetEnvironment(macCatalyst)
-        // Below AVKit's own top bar (close, picture in picture, volume).
-        .padding(.top, 56)
-        .onHover { controlsHovered = $0; if $0 { showControls() } }
-        #else
-        .padding(.top, 10)
-        #endif
+        .fixedSize()
+    }
+}
+
+/// Time and battery over the picture, small and faint; brighter while the
+/// controls are up. Phones only: the Mac has its menu bar.
+struct PlayerStatusCorner: View {
+    static let key = "playerShowsClock"
+    var emphasized = false
+    @State private var level: Float = -1
+    @State private var charging = false
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            HStack(spacing: 8) {
+                Text(context.date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+                if level >= 0 {
+                    HStack(spacing: 3) {
+                        Image(systemName: charging ? "battery.100percent.bolt" : symbol)
+                        Text("\(Int((level * 100).rounded()))%")
+                    }
+                    .foregroundStyle(level <= 0.2 && !charging ? Color(red: 1, green: 0.42, blue: 0.36) : .white)
+                }
+            }
+        }
+        .font(.caption.weight(.semibold).monospacedDigit())
+        .foregroundStyle(.white)
+        .shadow(color: .black.opacity(0.8), radius: 2, y: 1)
+        .opacity(emphasized ? 0.95 : 0.55)
+        .animation(.easeOut(duration: 0.2), value: emphasized)
+        .onAppear {
+            UIDevice.current.isBatteryMonitoringEnabled = true
+            read()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in read() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in read() }
+    }
+
+    private var symbol: String {
+        switch level {
+        case 0.88...: return "battery.100percent"
+        case 0.63...: return "battery.75percent"
+        case 0.38...: return "battery.50percent"
+        case 0.13...: return "battery.25percent"
+        default: return "battery.0percent"
+        }
+    }
+
+    private func read() {
+        level = UIDevice.current.batteryLevel
+        charging = [.charging, .full].contains(UIDevice.current.batteryState)
     }
 }
 
@@ -468,6 +544,8 @@ private struct PlayerMoreMenu: View {
     @Binding var showsStatistics: Bool
     let isUpright: Bool
     let isPhoneSideways: Bool
+    /// The row is short of room: 亮度 and 录像 are in the panel instead.
+    let compact: Bool
     /// Owned by the screen, which keeps the row up while the panel is open.
     @Binding var open: Bool
 
@@ -483,7 +561,8 @@ private struct PlayerMoreMenu: View {
         .help("评论小窗、代码伪装、遮住画面")
         .popover(isPresented: $open) {
             PlayerMorePanel(session: session, model: model, showsStatistics: $showsStatistics,
-                            isUpright: isUpright, isPhoneSideways: isPhoneSideways, close: { open = false })
+                            isUpright: isUpright, isPhoneSideways: isPhoneSideways, compact: compact,
+                            close: { open = false })
                 .presentationCompactAdaptation(.popover)
                 .presentationBackground(Color(hex: 0x1A1714))
         }
@@ -496,7 +575,10 @@ private struct PlayerMorePanel: View {
     @Binding var showsStatistics: Bool
     let isUpright: Bool
     let isPhoneSideways: Bool
+    let compact: Bool
     let close: () -> Void
+    @AppStorage(PlayerStatusCorner.key) private var showsClock = true
+    @ObservedObject private var center = RecordingCenter.shared
     #if targetEnvironment(macCatalyst)
     @Environment(\.openWindow) private var openWindow
     #endif
@@ -519,6 +601,20 @@ private struct PlayerMorePanel: View {
                     close()
                 }
             }
+            if compact {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Label("画面亮度", systemImage: "sun.max")
+                        Spacer()
+                        Text("\(Int(((1 - session.dimming) * 100).rounded()))%").monospacedDigit()
+                            .foregroundStyle(Palette.secondaryText)
+                    }
+                    Slider(value: Binding(get: { 1 - session.dimming },
+                                          set: { session.isCovered = false; session.dimming = 1 - $0 }),
+                           in: (1 - PlayerSession.maxDimming)...1)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+            }
             row("代码伪装", detail: "画面上滚动改代码的 diff", icon: "chevron.left.forwardslash.chevron.right",
                 on: session.codeVeil > 0) {
                 session.setCodeVeil(on: session.codeVeil == 0)
@@ -527,11 +623,24 @@ private struct PlayerMorePanel: View {
                 session.isCovered.toggle()
             }
             #if !targetEnvironment(macCatalyst)
+            row("角落显示时间和电量", detail: "横屏看球时右上角淡淡显示", icon: "clock", on: showsClock) {
+                showsClock.toggle()
+            }
             row("一键伪装成终端", detail: nil, icon: "terminal", on: nil) {
                 close()
                 Disguise.shared.set(true)
             }
             #endif
+            if compact && !model.isReplay && center.recorder(forMatch: model.match.id) == nil {
+                divider
+                row("录像", detail: "边看边录，录完在「录像」里", icon: "record.circle", on: nil) {
+                    guard let playback = model.playback else { return }
+                    center.start(match: model.match, sources: model.resolvedChannels,
+                                 index: playback.index, streamURL: playback.url)
+                    close()
+                }
+                .disabled(model.playback == nil)
+            }
             if model.isReplay {
                 if let video = model.currentReplay {
                     divider
