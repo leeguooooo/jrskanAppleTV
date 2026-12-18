@@ -194,7 +194,7 @@ struct EventSnapshot {
         return EventSnapshot(events: events, updatedAt: updatedAt)
     }
 
-    func applying(to matches: [LiveMatch]) -> [LiveMatch] {
+    func applying(to matches: [LiveMatch], now: Date = Date()) -> [LiveMatch] {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = MatchSchedule.feedTimeZone
@@ -204,7 +204,17 @@ struct EventSnapshot {
             guard ids.count == 3, ids[1] == "1" || ids[1] == "2" else { return match }
             // An absent football/basketball row is removed by the web page too;
             // absence means "no longer listed", not proof the match finished.
-            guard let event = events["\(ids[1]),\(ids[2])"] else { return nil }
+            guard let event = events["\(ids[1]),\(ids[2])"] else {
+                // Kicked off within the last few hours: the game just ended and
+                // the row went with it. Keep it under 已结束 so a viewer still
+                // watching the delayed stream can find it again.
+                guard let kickoff = MatchSchedule.kickoff(from: match.time, now: now),
+                      (0..<4 * 3600).contains(now.timeIntervalSince(kickoff)) else { return nil }
+                var ended = match
+                ended.providerState = nil
+                ended.feedEnded = true
+                return ended
+            }
             return LiveMatch(id: match.id, league: match.league,
                 time: formatter.string(from: event.kickoff), homeTeam: match.homeTeam,
                 awayTeam: match.awayTeam, homeLogoURL: match.homeLogoURL,

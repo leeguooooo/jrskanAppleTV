@@ -168,9 +168,16 @@ final class EventSnapshotTests: XCTestCase {
             [101, 2, 0, 1_788_663_600_000, 1_788_663_600_000]
         ])
         let snapshot = try EventSnapshot.parse(response, now: now)
-        let input = [match("101,1,101"), match("101,2,101"), match("102,1,102"), match("other")]
-        let output = snapshot.applying(to: input)
-        XCTAssertEqual(output.map(\.id), ["101,1,101", "101,2,101", "other"])
+        var old = match("103,2,103")
+        old = LiveMatch(id: old.id, league: old.league, time: "09-05 20:00", homeTeam: old.homeTeam,
+            awayTeam: old.awayTeam, homeLogoURL: nil, awayLogoURL: nil, isHot: false, sources: old.sources)
+        let input = [match("101,1,101"), match("101,2,101"), match("102,1,102"), old, match("other")]
+        let output = snapshot.applying(to: input, now: now)
+        // 102 kicked off 3½ hours ago and left the feed: it just ended and
+        // stays listed as finished. 103 is from yesterday and is dropped.
+        XCTAssertEqual(output.map(\.id), ["101,1,101", "101,2,101", "102,1,102", "other"])
+        XCTAssertEqual(MatchSchedule.status(for: output[2], now: now), .finished)
+        XCTAssertNil(output[2].providerState)
         XCTAssertEqual(output[0].providerState?.code, 3)
         XCTAssertEqual(output[1].providerState?.code, 0)
         XCTAssertEqual(output[0].sources, input[0].sources)

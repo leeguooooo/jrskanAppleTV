@@ -11,6 +11,9 @@ struct LiveMatch: Identifiable, Hashable, Sendable, Codable {
     let isHot: Bool
     let sources: [MatchSource]
     var providerState: ProviderMatchState? = nil
+    /// Dropped from the event feed shortly after kickoff. The site deletes a
+    /// row once the game ends, while the streams lag a few minutes behind.
+    var feedEnded: Bool? = nil
 
     var scoreText: String? { providerState?.scoreText }
 
@@ -222,6 +225,7 @@ enum MatchSchedule {
     }
 
     static func status(for match: LiveMatch, now: Date = Date()) -> MatchStatus {
+        if match.feedEnded == true { return .finished }
         if let state = match.providerState, let status = state.status(now: now) {
             if status == .scheduled, let kickoff = kickoff(from: match.time, now: now), kickoff > now {
                 return .upcoming(startsInMinutes: Int((kickoff.timeIntervalSince(now) / 60).rounded(.up)))

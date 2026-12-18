@@ -264,4 +264,26 @@ private final class DesktopDanmakuView: UIView {
         } completion: { _ in label.removeFromSuperview() }
     }
 }
+
+/// Player toolbar chip: comments fly across the whole desktop, over other apps.
+struct DesktopDanmakuButton: View {
+    let match: LiveMatch
+    let channels: [MatchSource]
+    @ObservedObject private var danmaku = DesktopDanmaku.shared
+
+    var body: some View {
+        let on = danmaku.isOn(match)
+        Button {
+            CommentsWindow.channels[match.id] = channels
+            danmaku.toggle(match)
+        } label: {
+            Label(on ? "关闭桌面弹幕" : "桌面弹幕", systemImage: on ? "captions.bubble.fill" : "captions.bubble")
+                .font(.footnote.weight(.semibold))
+                .padding(8)
+                .playerChip(highlighted: on)
+        }
+        .accessibilityLabel(on ? "关闭桌面弹幕" : "桌面弹幕")
+        .help(on ? "关闭桌面弹幕 ⇧⌘D" : "桌面弹幕：评论在整个屏幕上飘，写代码时也能看 ⇧⌘D")
+    }
+}
 #endif

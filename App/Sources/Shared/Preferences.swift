@@ -128,6 +128,7 @@ final class Preferences: ObservableObject {
         lastChannels[match.id] = LastChannel(name: source.name, index: index, watchedAt: now)
         var saved = match
         saved.providerState = nil // History never pretends old live data is current.
+        saved.feedEnded = nil
         recentWatches.removeAll { $0.id == match.id || now.timeIntervalSince($0.watchedAt) >= 7 * 86400 }
         recentWatches.insert(RecentWatch(match: saved, channelName: source.name, watchedAt: now), at: 0)
         recentWatches = Array(recentWatches.prefix(10))

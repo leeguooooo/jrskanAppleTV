@@ -422,6 +422,7 @@ struct TouchPlayerScreen: View {
             PictureDimmingMenu(session: session)
             if !model.isReplay && CommentFeedModel.hasComments(model.match) {
                 CommentsWindowButton(match: model.match, channels: model.resolvedChannels, chip: true)
+                DesktopDanmakuButton(match: model.match, channels: model.resolvedChannels)
             }
             #endif
 
