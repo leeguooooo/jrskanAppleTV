@@ -6,8 +6,26 @@ import XCTest
 final class PrivacyReviewTests: XCTestCase {
     private func shot(_ time: Double, faces: Int = 1) -> PrivacyClip.Shot {
         .init(time: time, jpeg: Data([1, 2, 3]), sighting: faces > 1 ? "others" : "viewer",
-              faces: (0..<faces).map { FaceMark(box: CGRect(x: 0.1 * Double($0), y: 0.2, width: 0.2, height: 0.3), confidence: 0.6) },
+              faces: (0..<faces).map { FaceMark(box: CGRect(x: 0.3 * Double($0), y: 0.2, width: 0.2, height: 0.3), confidence: 0.6) },
               scores: nil, yaw: nil)
+    }
+
+    /// Shapes measured from recorded events: a bowed head in a cap boxed twice,
+    /// and a colleague's small face far behind the owner.
+    func testOneHeadBoxedTwiceIsOneFace() {
+        let brim = FaceMark(box: CGRect(x: 0.553, y: 0.118, width: 0.102, height: 0.136), confidence: 0.63)
+        let chin = FaceMark(box: CGRect(x: 0.497, y: 0.064, width: 0.101, height: 0.134), confidence: 0.64)
+        XCTAssertEqual(FaceMark.counted([brim, chin]), [1])
+
+        let owner = FaceMark(box: CGRect(x: 0.4, y: 0.2, width: 0.18, height: 0.24), confidence: 0.85)
+        let behind = FaceMark(box: CGRect(x: 0.2, y: 0.5, width: 0.04, height: 0.053), confidence: 0.61)
+        XCTAssertEqual(FaceMark.counted([owner, behind]), [0, 1])
+        // Peeking from right beside the owner's head still counts.
+        let peeking = FaceMark(box: CGRect(x: 0.57, y: 0.34, width: 0.06, height: 0.08), confidence: 0.6)
+        XCTAssertEqual(FaceMark.counted([owner, peeking]), [0, 1])
+        let shoulder = FaceMark(box: CGRect(x: 0.57, y: 0.22, width: 0.16, height: 0.21), confidence: 0.8)
+        XCTAssertEqual(FaceMark.counted([owner, shoulder]), [0, 1])
+        XCTAssertEqual(FaceMark.counted([FaceMark(box: owner.box, confidence: 0.4)]), [])
     }
 
     func testClipKeepsASecondEitherSide() throws {

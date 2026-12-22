@@ -21,8 +21,9 @@ enum OwnerFaceDetector {
         let detector = VNDetectFaceRectanglesRequest()
         detector.revision = VNDetectFaceRectanglesRequestRevision3
         try handler.perform([detector])
-        marks = (detector.results ?? []).map(FaceMark.init)
-        let faces = (detector.results ?? []).filter { $0.confidence >= minimumConfidence }
+        let found = detector.results ?? []
+        marks = found.map(FaceMark.init)
+        let faces = FaceMark.counted(marks).map { found[$0] }
         guard faces.count == 1 else { return faces }
         let landmarks = VNDetectFaceLandmarksRequest()
         landmarks.revision = VNDetectFaceLandmarksRequestRevision3

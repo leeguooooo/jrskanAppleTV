@@ -12,6 +12,29 @@ struct FaceMark: Codable, Equatable {
 
     init(box: CGRect, confidence: Float) { self.box = box; self.confidence = confidence }
     init(_ face: VNFaceObservation) { self.init(box: face.boundingBox, confidence: face.confidence) }
+
+    /// The detector can box one bowed or half-hidden head twice (the cap's brim
+    /// and the lower face). Two people's faces hardly overlap on camera, so
+    /// boxes of similar size sharing a fifth of the smaller one are one face;
+    /// a much smaller box has to lie mostly inside the larger.
+    static func isSameFace(_ a: CGRect, _ b: CGRect) -> Bool {
+        let shared = a.intersection(b)
+        let small = min(a.width * a.height, b.width * b.height), large = max(a.width * a.height, b.width * b.height)
+        guard !shared.isNull, small > 0 else { return false }
+        return shared.width * shared.height / small >= (small / large >= 0.5 ? 0.2 : 0.6)
+    }
+
+    /// Indices of the faces that count: sure enough, and one per head, the
+    /// surest box of each.
+    static func counted(_ marks: [FaceMark]) -> [Int] {
+        var kept: [Int] = []
+        for index in marks.indices.sorted(by: { marks[$0].confidence > marks[$1].confidence })
+        where marks[index].confidence >= OwnerFaceDetector.minimumConfidence
+            && !kept.contains(where: { isSameFace(marks[$0].box, marks[index].box) }) {
+            kept.append(index)
+        }
+        return kept.sorted()
+    }
 }
 
 /// Why the window was covered, or a moment the viewer says it should have been.
@@ -45,7 +68,9 @@ struct PrivacyEvent: Codable, Identifiable, Equatable {
             guard let scores = frame.scores, !scores.isEmpty else { return "认为不是本人" }
             return "认为不是本人，相似度 " + String(format: "%.2f", scores[scores.count / 2]) + "（要到 0.50）"
         }
-        let counted = frame.faces.filter { $0.confidence >= OwnerFaceDetector.minimumConfidence }
+        let counted = FaceMark.counted(frame.faces).map { frame.faces[$0] }
+        // Recorded before overlapping boxes were merged.
+        if counted.count < 2 { return "同一张脸被框了两次（新版已合并）" }
         return "看到 \(counted.count) 张脸，把握 " + counted.map { "\(Int($0.confidence * 100))%" }.joined(separator: "、")
     }
 }
@@ -336,7 +361,7 @@ private struct PrivacyEventCard: View {
                         GeometryReader { proxy in
                             ForEach(frame.faces.indices, id: \.self) { i in
                                 let face = frame.faces[i], size = proxy.size
-                                let counted = face.confidence >= OwnerFaceDetector.minimumConfidence
+                                let counted = FaceMark.counted(frame.faces).contains(i)
                                 Rectangle()
                                     .stroke(counted ? Palette.accent : .gray, lineWidth: 2)
                                     .overlay(alignment: .topLeading) {

@@ -501,8 +501,7 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
                 request.revision = VNDetectFaceRectanglesRequestRevision3
                 try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
                 marks = (request.results ?? []).map(FaceMark.init)
-                sample = CameraSample(count: request.results?
-                    .filter { $0.confidence >= OwnerFaceDetector.minimumConfidence }.count ?? -1)
+                sample = CameraSample(count: request.results == nil ? -1 : FaceMark.counted(marks).count)
             }
         } catch { sample = CameraSample(count: -1) }
         if keepsPictures {
