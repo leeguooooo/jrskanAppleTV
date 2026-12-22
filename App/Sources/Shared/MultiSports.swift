@@ -15,7 +15,7 @@ actor MultiSportsClient {
         if let mid = TencentSportsClient.candidateMID(match: match, channels: channels) {
             do {
                 values.append(try await tencent.statistics(mid: mid, match: match))
-                if let result = Self.select(values) {
+                if let result = Self.select(values)?.oriented(to: match) {
                     await onPartial?(result)
                     if Self.complete(result) { return result }
                 }
@@ -25,7 +25,7 @@ actor MultiSportsClient {
             let id = try await miguID(match)
             let root = try await json("https://v0-sc.miguvideo.com/oes-sport-static/10/live/statistics/\(id)")
             values.append(try Self.miguStatistics(root, id: id, match: match))
-            if let result = Self.select(values) {
+            if let result = Self.select(values)?.oriented(to: match) {
                 await onPartial?(result)
                 if Self.complete(result) { return result }
             }
@@ -35,7 +35,7 @@ actor MultiSportsClient {
             let root = try await json("https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=\(id)")
             values.append(try Self.espnStatistics(root, id: id, match: match))
         } catch { try Task.checkCancellation() }
-        guard let value = Self.select(values) else { throw URLError(.resourceUnavailable) }
+        guard let value = Self.select(values)?.oriented(to: match) else { throw URLError(.resourceUnavailable) }
         return value
     }
 
@@ -250,7 +250,8 @@ actor MultiSportsClient {
         let teamRows = labels.keys.sorted().map { key -> [String] in
             [labels[key]!] + ordered.map { obj in text((obj["statistics"] as? [[String: Any]] ?? []).first { text($0["name"]) == key }?["displayValue"], missing: "—") }
         }.filter { $0[1] != "—" || $0[2] != "—" }
-        if !teamRows.isEmpty { tables.append(SportsTable(title: "球队技术统计", headers: ["项目"] + names, rows: teamRows)) }
+        // Before tip-off ESPN fills these with season averages.
+        if !teamRows.isEmpty, periods.contains(where: { !$0.isEmpty }) { tables.append(SportsTable(title: "球队技术统计", headers: ["项目"] + names, rows: teamRows)) }
         for team in box["players"] as? [[String: Any]] ?? [] {
             let name = canonical(text((team["team"] as? [String: Any])?["abbreviation"]))
             guard names.contains(name), let group = (team["statistics"] as? [[String: Any]])?.first, let labels = group["labels"] as? [String] else { continue }
@@ -263,5 +264,41 @@ actor MultiSportsClient {
         }
         let status = (comp["status"] as? [String: Any])?["type"] as? [String: Any] ?? [:]
         return SportsSnapshot(mid: "espn:\(id)", left: names[0], right: names[1], score: "\(text(home["score"], missing: "—")) : \(text(away["score"], missing: "—"))", period: text(status["shortDetail"]), tables: tables, updatedAt: now, sourceName: "ESPN")
+    }
+}
+
+extension SportsSnapshot {
+    /// Providers disagree on which team comes first (Tencent lists the
+    /// visitors). Put the teams in the order the rest of the app shows them,
+    /// so the statistics never mirror the score above them.
+    func oriented(to match: LiveMatch) -> SportsSnapshot {
+        let home = MultiSportsClient.canonical(match.homeTeam)
+        guard MultiSportsClient.canonical(left) != home, MultiSportsClient.canonical(right) == home else { return self }
+        let scores = score.components(separatedBy: ":").map { $0.trimmingCharacters(in: .whitespaces) }
+        let players = playerTables
+        var turned: [SportsTable] = tables.compactMap { table in
+            if table.title == "分节得分" {
+                return SportsTable(title: table.title, headers: table.headers, rows: Array(table.rows.reversed()),
+                                   sourceName: table.sourceName)
+            }
+            if table.title == "球队技术统计" {
+                return SportsTable(title: table.title, headers: ["项目", right, left],
+                                   rows: table.rows.map { $0.count == 3 ? [$0[0], $0[2], $0[1]] : $0 },
+                                   sourceName: table.sourceName)
+            }
+            return players.contains(table) ? nil : table
+        }
+        turned += players.reversed()
+        return SportsSnapshot(mid: mid, left: right, right: left,
+            score: scores.count == 2 ? "\(scores[1]) : \(scores[0])" : score, period: period, tables: turned,
+            updatedAt: updatedAt, leftBadge: rightBadge, rightBadge: leftBadge,
+            sourceName: sourceName, scoreSourceName: scoreSourceName)
+    }
+}
+
+extension SportsTable {
+    /// Players with nothing but zeros have not been on court.
+    static func hasPlayed(_ row: [String]) -> Bool {
+        row.dropFirst().contains { $0.contains { ("1"..."9").contains($0) } }
     }
 }

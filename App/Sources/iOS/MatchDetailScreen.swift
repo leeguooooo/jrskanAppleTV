@@ -33,6 +33,15 @@ struct MatchDetailScreen: View {
         return fallback
     }
     private var status: MatchStatus { MatchSchedule.status(for: match, now: now) }
+    /// On now, or close enough that the channels are already up. A finished
+    /// game or one hours away opens its page instead of a dead stream.
+    private var isWatchable: Bool {
+        switch status {
+        case .finished: return false
+        case .upcoming(let minutes): return minutes <= 30
+        case .live, .scheduled, .interrupted, .unknown: return true
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -90,7 +99,7 @@ struct MatchDetailScreen: View {
             #endif
             guard !Task.isCancelled else { return }
             didOpenMatch = true
-            if shouldPlay { await model.startSuggestedPlayback() }
+            if shouldPlay, isWatchable { await model.startSuggestedPlayback() }
             openingPlayback = false
         }
         // Resolve first, present second: the player appears once a channel
@@ -111,6 +120,18 @@ struct MatchDetailScreen: View {
         } else if match.sources.isEmpty {
             Text("这场比赛还没有直播线路，开赛前后再试。")
                 .font(.subheadline).foregroundStyle(Palette.secondaryText)
+        } else if !isWatchable, !isPlayingHere {
+            VStack(spacing: 10) {
+                if let error = model.errorMessage { TouchNotice(message: error, tone: .error) }
+                Button { Task { await resume() } } label: {
+                    Label(status == .finished ? "比赛已结束，仍试试直播线路" : "还没开赛，先试试线路", systemImage: "play")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.bordered)
+                .tint(Palette.secondaryText)
+            }
         } else {
             VStack(spacing: 10) {
                 if let error = model.errorMessage { TouchNotice(message: error, tone: .error) }
@@ -177,7 +198,7 @@ struct MatchDetailScreen: View {
     private var hero: some View {
         VStack(spacing: 16) {
             HStack(spacing: 8) {
-                if match.isHot {
+                if match.isHot, !status.isLive {
                     MetaPill(text: "热门", systemImage: "flame.fill", tint: Palette.live)
                 }
                 StatusLabel(status: status)
@@ -190,10 +211,12 @@ struct MatchDetailScreen: View {
                 teamBlock(name: match.awayTeam, logo: match.awayLogoURL)
             }
             MatchStatisticsView(match: match)
-            if match.providerState != nil {
-                ScoreFreshnessLine(now: now)
-            } else {
-                Text("本场实时数据暂不可用").font(.caption).foregroundStyle(Palette.secondaryText)
+            if status.isLive {
+                if match.providerState != nil {
+                    ScoreFreshnessLine(now: now)
+                } else {
+                    Text("本场实时数据暂不可用").font(.caption).foregroundStyle(Palette.secondaryText)
+                }
             }
         }
         .touchCard()
@@ -202,19 +225,7 @@ struct MatchDetailScreen: View {
     private var kickoffColumn: some View {
         let shown = MatchSchedule.displayTime(for: match.time, now: now)
         return VStack(spacing: 6) {
-            if let home = match.scoreText == nil ? nil : match.providerState?.homeScore,
-               let away = match.scoreText == nil ? nil : match.providerState?.awayScore {
-                HStack(spacing: 4) {
-                    LEDScore(text: "\(home)", size: 54)
-                    Text(":").font(BrandFont.score(54)).foregroundStyle(Palette.tertiaryText)
-                    LEDScore(text: "\(away)", size: 54)
-                }
-                .fixedSize()
-            } else {
-                Text(match.scoreText ?? "VS")
-                    .font(BrandFont.score(match.scoreText == nil ? 44 : 54))
-                    .foregroundStyle(match.scoreText == nil ? Palette.tertiaryText : Palette.accent)
-            }
+            DetailScore(match: match, insights: model.insights)
             Text(shown.day.isEmpty ? shown.clock : "\(shown.day) \(shown.clock)")
                 .font(.footnote.monospacedDigit().weight(.medium))
                 .foregroundStyle(Palette.secondaryText)
@@ -318,6 +329,37 @@ struct MatchDetailScreen: View {
                 }
             }
         }
+    }
+}
+
+/// The score feed drops a game soon after it ends; the statistics still have
+/// the final score.
+private struct DetailScore: View {
+    let match: LiveMatch
+    @ObservedObject var insights: MatchInsightsModel
+
+    var body: some View {
+        if let score {
+            HStack(spacing: 4) {
+                LEDScore(text: score.0, size: 54)
+                Text(":").font(BrandFont.score(54)).foregroundStyle(Palette.tertiaryText)
+                LEDScore(text: score.1, size: 54)
+            }
+            .fixedSize()
+        } else {
+            Text(match.scoreText ?? "VS")
+                .font(BrandFont.score(match.scoreText == nil ? 44 : 54))
+                .foregroundStyle(match.scoreText == nil ? Palette.tertiaryText : Palette.accent)
+        }
+    }
+
+    private var score: (String, String)? {
+        if match.scoreText != nil, let home = match.providerState?.homeScore, let away = match.providerState?.awayScore {
+            return ("\(home)", "\(away)")
+        }
+        let parts = (insights.snapshot?.score ?? "").components(separatedBy: ":").map { $0.trimmingCharacters(in: .whitespaces) }
+        guard parts.count == 2, let home = Int(parts[0]), let away = Int(parts[1]), home + away > 0 else { return nil }
+        return (parts[0], parts[1])
     }
 }
 

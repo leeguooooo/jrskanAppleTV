@@ -177,16 +177,25 @@ struct LiveHeroCard: View {
         let home = match.scoreText == nil ? nil : match.providerState?.homeScore
         let away = match.scoreText == nil ? nil : match.providerState?.awayScore
         if let home, let away {
-            HStack(spacing: 6) {
-                LEDScore(text: "\(home)", size: 64)
-                Text(":").font(BrandFont.score(64)).foregroundStyle(Palette.tertiaryText)
-                LEDScore(text: "\(away)", size: 64)
+            // An iPad's list column is narrower than a phone.
+            ViewThatFits(in: .horizontal) {
+                digits(home, away, size: 64)
+                digits(home, away, size: 48)
+                digits(home, away, size: 38)
             }
-            .fixedSize()
             .layoutPriority(1)
         } else {
             Text("VS").font(BrandFont.score(52)).foregroundStyle(Palette.tertiaryText)
         }
+    }
+
+    private func digits(_ home: Int, _ away: Int, size: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            LEDScore(text: "\(home)", size: size)
+            Text(":").font(BrandFont.score(size)).foregroundStyle(Palette.tertiaryText)
+            LEDScore(text: "\(away)", size: size)
+        }
+        .fixedSize()
     }
 
     private func side(_ name: String, logo: URL?) -> some View {
@@ -198,7 +207,7 @@ struct LiveHeroCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity)
+        .frame(minWidth: 58, maxWidth: .infinity)
     }
 }
 

@@ -67,14 +67,16 @@ struct RecordingsScreen: View {
                 .scoreboardRow()
             }
 
-            Section {
-                Text(Self.backgroundNote)
-                    .font(.caption)
-                    .foregroundStyle(Palette.secondaryText)
-            } header: {
-                Text("后台录制")
+            if !center.recordings.isEmpty {
+                Section {
+                    Text(Self.backgroundNote)
+                        .font(.caption)
+                        .foregroundStyle(Palette.secondaryText)
+                } header: {
+                    Text("后台录制")
+                }
+                .scoreboardRow()
             }
-            .scoreboardRow()
         }
         .listStyle(.insetGrouped)
         .scoreboardList()
@@ -285,9 +287,9 @@ struct RecordControl: View {
                 center.start(match: model.match, sources: model.resolvedChannels,
                              index: playback.index, streamURL: playback.url)
             } label: {
+                // Red is kept for a recording that is running.
                 Label("录像", systemImage: "record.circle")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(Palette.live, Palette.primaryText)
+                    .foregroundStyle(Palette.primaryText)
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)

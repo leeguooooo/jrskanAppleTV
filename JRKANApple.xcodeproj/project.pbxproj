@@ -49,6 +49,7 @@
 		40831480C17A6D8977F39DF5 /* ReplayDownloadsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9064E9DE39587B66C8D03EA3 /* ReplayDownloadsScreen.swift */; };
 		41102F8E5D95270A3A034F97 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = E667E76B2B895B5D0789174A /* OFL.txt */; };
 		41725E6CAC51CC3A899C4D51 /* MultiSports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 883755772EBC4743103B1657 /* MultiSports.swift */; };
+		4190A8C0540FD1F62CE70798 /* PictureLevels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF08840D06D56AC9ABC117C6 /* PictureLevels.swift */; };
 		467E2273529F0137CC03ECE8 /* DesktopDanmaku.swift in Sources */ = {isa = PBXBuildFile; fileRef = 598111653D5E872F879BB870 /* DesktopDanmaku.swift */; };
 		4781755EC10AB831D82864F7 /* MatchDataViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20084C4028DD8400105B30FE /* MatchDataViews.swift */; };
 		4B7D566FEA8A5038A38271C9 /* TouchDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EC0EE40097AF2B9448CB59D /* TouchDesign.swift */; };
@@ -277,6 +278,7 @@
 		E9FC89C4ED8CBC9B548807EC /* AccountScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountScreen.swift; sourceTree = "<group>"; };
 		EC8C30D9076B8E0BC6BD9641 /* ReplayStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayStats.swift; sourceTree = "<group>"; };
 		ED60CF5C0B1E440A31BE919D /* JRSListingParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JRSListingParserTests.swift; sourceTree = "<group>"; };
+		EF08840D06D56AC9ABC117C6 /* PictureLevels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureLevels.swift; sourceTree = "<group>"; };
 		F06D42C7FAB219315DE8E73D /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 		F18C6543E468B4065A6EC744 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		F333BE2678016BCD2C566C78 /* LiveBufferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveBufferTests.swift; sourceTree = "<group>"; };
@@ -314,6 +316,7 @@
 				235A6254C9CABF8E9A2129A7 /* OwnerFaceModel.swift */,
 				539A23F7E03593AFFF2FF260 /* OwnerRecognitionPolicy.swift */,
 				7A874C0F10C2CF489B8C5608 /* OwnerVault.swift */,
+				EF08840D06D56AC9ABC117C6 /* PictureLevels.swift */,
 				E562777A1E90EA727E2F897D /* PlayerSession.swift */,
 				F4AFDDB4B2829E8C321DCEA8 /* PrivacyGuard.swift */,
 				75C9C9E407CCD4DA3838D402 /* RecordingsScreen.swift */,
@@ -790,6 +793,7 @@
 				CBBFDACEDE92DFBE8BEF0B6A /* OwnerFaceModel.swift in Sources */,
 				D058CF4CBC11EC257FBBE54F /* OwnerRecognitionPolicy.swift in Sources */,
 				A22B1694D1BB4EE3C4D9C033 /* OwnerVault.swift in Sources */,
+				4190A8C0540FD1F62CE70798 /* PictureLevels.swift in Sources */,
 				7737DBD6113F68387154EC78 /* PlaybackHealth.swift in Sources */,
 				6BB572B7A9E69C80285110AE /* PlayerSession.swift in Sources */,
 				0E89F6B2D62814E6D5B448D6 /* Preferences.swift in Sources */,

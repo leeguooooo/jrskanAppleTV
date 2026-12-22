@@ -202,7 +202,7 @@ struct AccountInitialAvatar: View {
             .overlay(
                 Text(name.first.map { String($0).uppercased() } ?? "")
                     .font(.system(size: size * 0.42, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Palette.onAccent)
             )
     }
 }

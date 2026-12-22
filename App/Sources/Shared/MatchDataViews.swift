@@ -23,10 +23,6 @@ struct MatchStatisticsView: View {
             if let corners = match.providerState?.cornersText {
                 statistic("角球", value: corners)
             }
-            if let summary = match.providerState?.basketballSummary {
-                statistic("分差", value: String(summary.difference))
-                statistic("总分", value: String(summary.total))
-            }
         }
     }
 

@@ -91,7 +91,12 @@ final class PlayerSession: NSObject, ObservableObject {
     @Published private(set) var isConnecting = false
 
     override private init() {
+        #if targetEnvironment(macCatalyst)
         dimming = min(Self.maxDimming, max(0, UserDefaults.standard.double(forKey: Self.dimmingKey)))
+        #else
+        // Phones change the screen's own brightness (`PictureLevels`).
+        dimming = 0
+        #endif
         super.init()
         player.allowsExternalPlayback = true
         controller.player = player
@@ -206,8 +211,25 @@ final class PlayerSession: NSObject, ObservableObject {
 
     /// The player screen left the window. Without Picture in Picture that is
     /// the viewer closing it; with it, the floating window keeps playing.
+    var isPaused: Bool { controller.player?.timeControlStatus == .paused }
+
+    /// The tap that brought the controls up may also have hit AVKit's hidden
+    /// play button. Undo a pause that follows it at once.
+    func ignorePauseFromTap() {
+        guard !isPaused else { return }
+        Task { @MainActor in
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                if isPaused { controller.player?.play(); return }
+            }
+        }
+    }
+
     func screenDidDisappear() {
         screenIsUp = false
+        #if !targetEnvironment(macCatalyst)
+        PictureLevels.shared.reset()
+        #endif
         if presentsWhenGone {
             presentsWhenGone = false
             Task { @MainActor in self.isPresented = self.model != nil }

@@ -6,6 +6,33 @@ import XCTest
 #endif
 
 final class MultiSportsTests: XCTestCase {
+    func testStatisticsFollowTheMatchOrder() {
+        let t = SportsSnapshot(mid: "t", left: "快船", right: "湖人", score: "95 : 96", period: "第4节", tables: [
+            SportsTable(title: "分节得分", headers: ["球队", "1st"], rows: [["快船", "95"], ["湖人", "96"]]),
+            SportsTable(title: "球队技术统计", headers: ["项目", "快船", "湖人"], rows: [["篮板", "10", "20"]])
+        ], updatedAt: Date())
+        let turned = t.oriented(to: game())
+        XCTAssertEqual(turned.left, "湖人"); XCTAssertEqual(turned.right, "快船")
+        XCTAssertEqual(turned.score, "96 : 95")
+        XCTAssertEqual(turned.periodTable?.rows.first?.first, "湖人")
+        XCTAssertEqual(turned.comparisonTable?.headers, ["项目", "湖人", "快船"])
+        XCTAssertEqual(turned.comparisonTable?.rows.first, ["篮板", "20", "10"])
+        XCTAssertEqual(turned.oriented(to: game()).score, "96 : 95")
+    }
+
+    func testPlayersWithOnlyZerosHaveNotPlayed() {
+        XCTAssertFalse(SportsTable.hasPlayed(["15 某人", "0'0", "0", "0/0", "—"]))
+        XCTAssertTrue(SportsTable.hasPlayed(["7 某人", "3'12", "0", "0/0"]))
+    }
+
+    #if !os(tvOS) && !targetEnvironment(macCatalyst)
+    @MainActor func testSlidingUpRaisesTheLevelAndStopsAtTheEnds() {
+        XCTAssertEqual(PictureLevels.value(from: 0.5, translation: -80, height: 400), 0.75, accuracy: 0.001)
+        XCTAssertEqual(PictureLevels.value(from: 0.5, translation: 400, height: 400), 0)
+        XCTAssertEqual(PictureLevels.value(from: 0.9, translation: -200, height: 400), 1)
+    }
+    #endif
+
     private func fixture() throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: root.appendingPathComponent("contracts/multi-sports.json"))) as? [String: Any])

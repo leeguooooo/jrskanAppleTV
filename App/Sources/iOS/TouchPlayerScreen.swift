@@ -35,6 +35,9 @@ struct TouchPlayerScreen: View {
     @State private var controlsHovered = false
     /// 更多 is open: the row (its anchor) stays until it closes.
     @State private var moreOpen = false
+    @State private var cameraOnLeft = false
+    /// The stage is taller than wide.
+    @State private var isTall = false
     @AppStorage(PlayerStatusCorner.key) private var showsClock = true
     @ObservedObject private var recordings = RecordingCenter.shared
     #if targetEnvironment(macCatalyst) && DEBUG
@@ -42,6 +45,11 @@ struct TouchPlayerScreen: View {
     #endif
     var body: some View {
         stage
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { isTall = proxy.size.height > proxy.size.width }
+                .onChange(of: proxy.size) { _, size in isTall = size.height > size.width }
+        })
         .task(id: model.notice) {
             visibleNotice = model.notice
             guard visibleNotice != nil else { return }
@@ -60,6 +68,8 @@ struct TouchPlayerScreen: View {
             guard !Task.isCancelled, !controlsHovered, !moreOpen else { return }
             #else
             try? await Task.sleep(nanoseconds: 5_000_000_000)
+            // AVKit keeps its controls up while paused.
+            while !Task.isCancelled, session.isPaused { try? await Task.sleep(nanoseconds: 1_000_000_000) }
             guard !Task.isCancelled, !moreOpen else { return }
             #endif
             withAnimation(.easeOut(duration: 0.25)) { controlsVisible = false }
@@ -72,9 +82,16 @@ struct TouchPlayerScreen: View {
             Orientation.enterPlayer()
         }
         .onChange(of: horizontalSizeClass) { _, _ in Orientation.fitPlayer() }
+        .onChange(of: showsStatistics) { _, _ in cameraOnLeft = Self.isCameraOnLeft }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
+            findCamera()
+        }
         // Closing 更多 starts the fade timer again.
         .onChange(of: moreOpen) { _, open in if !open { controlsTouch += 1 } }
-        .onChange(of: verticalSizeClass) { _, _ in Orientation.fitPlayer() }
+        .onChange(of: verticalSizeClass) { _, _ in
+            Orientation.fitPlayer()
+            findCamera()
+        }
         // A new layout brings the row back for a moment, the way a tap does.
         .onChange(of: isUpright) { _, upright in
             controlsVisible = true
@@ -155,12 +172,31 @@ struct TouchPlayerScreen: View {
         #endif
     }
 
+    /// Sideways, iOS keeps the camera's margin clear on both sides. With the
+    /// camera on the left the panel can have the empty strip on the right.
+    private var usesTrailingInset: Bool { isPhoneSideways && showsStatistics && cameraOnLeft }
+
+    /// The interface finishes turning a moment after either sign of it.
+    private func findCamera() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { cameraOnLeft = Self.isCameraOnLeft }
+    }
+
+    private static var isCameraOnLeft: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?.interfaceOrientation == .landscapeRight
+    }
+
     /// A phone on its side: compact tall.
     private var isPhoneSideways: Bool { verticalSizeClass == .compact }
 
-    /// A phone held upright: compact wide, regular tall.
+    /// A phone or an iPad held upright: the picture on top, statistics under
+    /// it. A panel beside the picture there leaves neither enough width.
     private var isUpright: Bool {
-        horizontalSizeClass == .compact && verticalSizeClass == .regular
+        #if targetEnvironment(macCatalyst)
+        return horizontalSizeClass == .compact && verticalSizeClass == .regular
+        #else
+        return verticalSizeClass == .regular && (horizontalSizeClass == .compact || isTall)
+        #endif
     }
 
     @ViewBuilder
@@ -177,37 +213,40 @@ struct TouchPlayerScreen: View {
                 }
                 if showsStatistics {
                     statisticsPanel
-                        .frame(width: horizontalSizeClass == .regular ? 420 : 360)
+                        .frame(width: isPhoneSideways ? 340 : horizontalSizeClass == .regular ? 420 : 360)
                         .transition(.move(edge: .trailing))
                 }
             }
             .background((showsStatistics ? Palette.backgroundBottom : Color.black).ignoresSafeArea())
+            .ignoresSafeArea(.container, edges: usesTrailingInset ? .trailing : [])
         }
     }
 
     /// Statistics beside the picture; the picture keeps playing, smaller.
     private var statisticsPanel: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("比赛数据").font(BrandFont.heading(19, relativeTo: .headline))
-                Spacer()
+            HStack(spacing: 14) {
+                SportsScoreLine(model: model.insights)
                 Button { withAnimation(.snappy) { showsStatistics = false } } label: {
                     Image(systemName: "xmark").font(.footnote.weight(.bold))
+                        .foregroundStyle(Palette.primaryText)
                         .frame(width: 32, height: 32)
                         .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
                 }
+                .buttonStyle(.plain)
                 .accessibilityLabel("收起数据")
             }
-            .foregroundStyle(Palette.primaryText)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             ScrollView {
-                SportsStatsContent(model: model.insights)
+                SportsStatsContent(model: model.insights, showsScoreboard: false)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 16)
             }
             .scrollIndicators(.hidden)
         }
+        // The rounded corner of a sideways phone.
+        .padding(.trailing, usesTrailingInset ? 10 : 0)
         .background(TouchBackground())
         .overlay(alignment: .leading) { Rectangle().fill(Palette.hairline).frame(width: 1) }
     }
@@ -221,6 +260,9 @@ struct TouchPlayerScreen: View {
                 SportsDanmakuOverlay(model: model.insights)
                     .opacity(session.pictureVisibility)
                 codeVeil
+                #if !targetEnvironment(macCatalyst)
+                PictureLevelIndicator().padding(.top, 44)
+                #endif
                 controls(showsStatistics: false)
             }
             .aspectRatio(16 / 9, contentMode: .fit)
@@ -263,46 +305,7 @@ struct TouchPlayerScreen: View {
     }
 
     private var scoreStrip: some View {
-        let match = currentMatch
-        let home = match.scoreText == nil ? nil : match.providerState?.homeScore
-        let away = match.scoreText == nil ? nil : match.providerState?.awayScore
-        let status = MatchSchedule.status(for: match, now: Date())
-        return HStack(spacing: 10) {
-            Button { session.isPresented = false } label: {
-                Image(systemName: "chevron.down").font(.footnote.weight(.bold))
-                    .frame(width: 32, height: 32)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .accessibilityLabel("关闭播放器")
-            TeamCrest(url: match.homeLogoURL, teamName: match.homeTeam, size: 28, framed: false)
-            Text(match.homeTeam).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer(minLength: 4)
-            VStack(spacing: 0) {
-                if let home, let away {
-                    LEDScore(text: "\(home) : \(away)", size: 32)
-                } else {
-                    Text("VS").font(BrandFont.score(28)).foregroundStyle(Palette.tertiaryText)
-                }
-                if case .live(let label) = status {
-                    Text(label).font(BrandFont.numeric(11, bold: true, relativeTo: .caption2)).foregroundStyle(Palette.live)
-                }
-            }
-            .fixedSize()
-            Spacer(minLength: 4)
-            Text(match.awayTeam).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-            TeamCrest(url: match.awayLogoURL, teamName: match.awayTeam, size: 28, framed: false)
-            Button { Orientation.enterFullScreen() } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.bold))
-                    .frame(width: 32, height: 32)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .accessibilityLabel("横屏全屏")
-        }
-        .foregroundStyle(Palette.primaryText)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Palette.card)
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
+        ScoreStrip(session: session, insights: model.insights, match: currentMatch, isReplay: model.isReplay)
     }
 
     private var picture: some View {
@@ -320,6 +323,9 @@ struct TouchPlayerScreen: View {
                 .ignoresSafeArea()
             codeVeil
             #if !targetEnvironment(macCatalyst)
+            PictureLevelIndicator()
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 58)
             // Sideways the system status bar is gone; keep the time and the
             // battery in a quiet corner so a long game does not hide them.
             if !isUpright && showsClock && !session.isCovered {
@@ -345,10 +351,27 @@ struct TouchPlayerScreen: View {
         controlsTouch += 1
     }
 
-    private func togglePictureControls() {
+    #if targetEnvironment(macCatalyst)
+    private func togglePictureControls(_ spot: PictureTap) {
         withAnimation(.easeOut(duration: 0.2)) { controlsVisible.toggle() }
         controlsTouch += 1
     }
+    #else
+    /// Keeps the row in step with AVKit's controls, which take the same tap.
+    private func togglePictureControls(_ spot: PictureTap) {
+        if controlsVisible {
+            // The middle holds AVKit's play and skip buttons: using them
+            // leaves its controls up, so leave the row up as well.
+            if spot == .elsewhere { withAnimation(.easeOut(duration: 0.2)) { controlsVisible = false } }
+        } else {
+            withAnimation(.easeOut(duration: 0.2)) { controlsVisible = true }
+            // AVKit's play button answers in the middle even while hidden, so
+            // a tap to see the controls would stop the match.
+            if spot == .playButton { session.ignorePauseFromTap() }
+        }
+        controlsTouch += 1
+    }
+    #endif
 
     /// Only the controls themselves take touches; the empty space around them
     /// passes through to the player's own controls.
@@ -363,6 +386,13 @@ struct TouchPlayerScreen: View {
             if let notice = visibleNotice {
                 Text(notice).font(.caption).foregroundStyle(Palette.primaryText)
                     .padding(8).playerChip()
+            }
+            if session.isCovered {
+                Button { session.isCovered = false } label: {
+                    Label("画面已遮住，点这里显示", systemImage: "eye.slash")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(Palette.primaryText)
+                        .padding(8).playerChip()
+                }
             }
             if session.isConnecting && model.resolvingIndex == nil {
                 Label("正在缓冲…", systemImage: "arrow.down.circle")
@@ -387,8 +417,8 @@ struct TouchPlayerScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    /// The full row when it fits; on a narrow screen (an upright phone)
-    /// 亮度 and an idle 录像 move into 更多 so nothing is pushed off screen.
+    /// The full row when it fits; on a narrow screen (an upright phone) an
+    /// idle 录像 moves into 更多 so nothing is pushed off screen.
     private var overlay: some View {
         ViewThatFits(in: .horizontal) {
             overlayRow(compact: false)
@@ -407,7 +437,10 @@ struct TouchPlayerScreen: View {
         .padding(.top, 56)
         .onHover { controlsHovered = $0; if $0 { showControls() } }
         #else
-        .padding(.top, 10)
+        // AVKit keeps close and AirPlay in the top left corner and mute in the
+        // right: stay between them, or under them beside the statistics.
+        .padding(.horizontal, isPhoneSideways && !self.showsStatistics ? 104 : 0)
+        .padding(.top, isPhoneSideways && self.showsStatistics ? 60 : 10)
         #endif
     }
 
@@ -415,12 +448,20 @@ struct TouchPlayerScreen: View {
         HStack(spacing: 8) {
             if !isUpright {
                 // Upright, 关闭 sits in the score strip under the picture.
-                Button { session.isPresented = false } label: {
-                    Image(systemName: "xmark").font(.footnote.weight(.bold))
+                // Full screen on a phone goes back to the upright player first.
+                Button {
+                    if isPhoneSideways {
+                        withAnimation(.snappy) { showsStatistics = false }
+                        Orientation.leaveFullScreen()
+                    } else {
+                        session.isPresented = false
+                    }
+                } label: {
+                    Image(systemName: isPhoneSideways ? "chevron.left" : "xmark").font(.footnote.weight(.bold))
                         .padding(8)
                         .playerChip()
                 }
-                .accessibilityLabel("关闭播放器")
+                .accessibilityLabel(isPhoneSideways ? "返回竖屏" : "关闭播放器")
                 .help("关闭播放器")
             }
             if !model.resolvedChannels.isEmpty {
@@ -449,17 +490,69 @@ struct TouchPlayerScreen: View {
                 DesktopDanmakuButton(match: model.match, channels: model.resolvedChannels)
             }
             #endif
-            if !compact || session.isCovered || session.dimming > 0 || session.codeVeil > 0 {
-                PictureDimmingMenu(session: session)
-            }
             if !model.isReplay && (!compact || recordings.recorder(forMatch: model.match.id) != nil) {
                 RecordControl(model: model)
             }
-            PlayerMoreMenu(session: session, model: model, showsStatistics: $showsStatistics,
-                           isUpright: isUpright, isPhoneSideways: isPhoneSideways, compact: compact,
-                           open: $moreOpen)
+            PlayerMoreMenu(session: session, model: model, compact: compact, open: $moreOpen)
         }
         .fixedSize()
+    }
+}
+
+/// Under the upright picture: the teams and the score. The score is the
+/// statistics' own when there is one, so the two never disagree.
+private struct ScoreStrip: View {
+    let session: PlayerSession
+    @ObservedObject var insights: MatchInsightsModel
+    let match: LiveMatch
+    let isReplay: Bool
+
+    var body: some View {
+        let snapshot = isReplay ? nil : insights.snapshot
+        let score = snapshot?.score ?? match.scoreText.flatMap { _ -> String? in
+            guard let home = match.providerState?.homeScore, let away = match.providerState?.awayScore else { return nil }
+            return "\(home) : \(away)"
+        }
+        let status = MatchSchedule.status(for: match, now: Date())
+        return HStack(spacing: 10) {
+            Button { session.isPresented = false } label: {
+                Image(systemName: "chevron.down").font(.footnote.weight(.bold))
+                    .frame(width: 32, height: 32)
+                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .accessibilityLabel("关闭播放器")
+            TeamCrest(url: match.homeLogoURL, teamName: match.homeTeam, size: 28, framed: false)
+            Text(match.homeTeam).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 4)
+            VStack(spacing: 0) {
+                if let score {
+                    LEDScore(text: score, size: 32)
+                } else {
+                    Text("VS").font(BrandFont.score(28)).foregroundStyle(Palette.tertiaryText)
+                }
+                if case .live(let label) = status {
+                    Text(snapshot.flatMap { $0.period.isEmpty ? nil : $0.period } ?? label).font(BrandFont.numeric(11, bold: true, relativeTo: .caption2)).foregroundStyle(Palette.live)
+                }
+            }
+            .fixedSize()
+            Spacer(minLength: 4)
+            Text(match.awayTeam).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            TeamCrest(url: match.awayLogoURL, teamName: match.awayTeam, size: 28, framed: false)
+            // An iPad turns by hand; only a phone can be turned for the viewer.
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                Button { Orientation.enterFullScreen() } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").font(.footnote.weight(.bold))
+                        .frame(width: 32, height: 32)
+                        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .accessibilityLabel("横屏全屏")
+            }
+        }
+        .foregroundStyle(Palette.primaryText)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Palette.card)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.hairline).frame(height: 1) }
     }
 }
 
@@ -538,10 +631,7 @@ private struct DanmakuChip: View {
 private struct PlayerMoreMenu: View {
     @ObservedObject var session: PlayerSession
     @ObservedObject var model: MatchPlaybackModel
-    @Binding var showsStatistics: Bool
-    let isUpright: Bool
-    let isPhoneSideways: Bool
-    /// The row is short of room: 亮度 and 录像 are in the panel instead.
+    /// The row is short of room: 录像 is in the panel instead.
     let compact: Bool
     /// Owned by the screen, which keeps the row up while the panel is open.
     @Binding var open: Bool
@@ -557,9 +647,7 @@ private struct PlayerMoreMenu: View {
         .accessibilityLabel("更多操作")
         .help("评论小窗、代码伪装、遮住画面")
         .popover(isPresented: $open) {
-            PlayerMorePanel(session: session, model: model, showsStatistics: $showsStatistics,
-                            isUpright: isUpright, isPhoneSideways: isPhoneSideways, compact: compact,
-                            close: { open = false })
+            PlayerMorePanel(session: session, model: model, compact: compact, close: { open = false })
                 .presentationCompactAdaptation(.popover)
                 .presentationBackground(Color(hex: 0x1A1714))
         }
@@ -569,9 +657,6 @@ private struct PlayerMoreMenu: View {
 private struct PlayerMorePanel: View {
     @ObservedObject var session: PlayerSession
     @ObservedObject var model: MatchPlaybackModel
-    @Binding var showsStatistics: Bool
-    let isUpright: Bool
-    let isPhoneSideways: Bool
     let compact: Bool
     let close: () -> Void
     @AppStorage(PlayerStatusCorner.key) private var showsClock = true
@@ -591,30 +676,34 @@ private struct PlayerMorePanel: View {
                 }
             }
             #endif
-            if isPhoneSideways {
-                row("竖屏看数据", detail: nil, icon: "iphone", on: nil) {
-                    withAnimation(.snappy) { showsStatistics = false }
-                    Orientation.leaveFullScreen()
-                    close()
+            #if targetEnvironment(macCatalyst)
+            // Phones set the brightness by sliding on the picture.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Label("画面亮度", systemImage: "sun.max")
+                    Text("⌘[ ⌘]").font(.caption).foregroundStyle(Palette.secondaryText)
+                    Spacer()
+                    Text("\(Int(((1 - session.dimming) * 100).rounded()))%").monospacedDigit()
+                        .foregroundStyle(Palette.secondaryText)
                 }
+                Slider(value: Binding(get: { 1 - session.dimming },
+                                      set: { session.isCovered = false; session.dimming = 1 - $0 }),
+                       in: (1 - PlayerSession.maxDimming)...1)
             }
-            if compact {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Label("画面亮度", systemImage: "sun.max")
-                        Spacer()
-                        Text("\(Int(((1 - session.dimming) * 100).rounded()))%").monospacedDigit()
-                            .foregroundStyle(Palette.secondaryText)
-                    }
-                    Slider(value: Binding(get: { 1 - session.dimming },
-                                          set: { session.isCovered = false; session.dimming = 1 - $0 }),
-                           in: (1 - PlayerSession.maxDimming)...1)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            #endif
             row("代码伪装", detail: "画面上滚动改代码的 diff", icon: "chevron.left.forwardslash.chevron.right",
                 on: session.codeVeil > 0) {
                 session.setCodeVeil(on: session.codeVeil == 0)
+            }
+            if session.codeVeil > 0 {
+                HStack {
+                    Text("浓度").foregroundStyle(Palette.secondaryText)
+                    Slider(value: $session.codeVeil, in: PlayerSession.codeVeilRange)
+                    Text("\(Int((session.codeVeil * 100).rounded()))%").monospacedDigit()
+                        .foregroundStyle(Palette.secondaryText)
+                }
+                .padding(.leading, 40).padding(.trailing, 10)
             }
             row("遮住画面", detail: "声音继续", icon: "eye.slash", on: session.isCovered) {
                 session.isCovered.toggle()
@@ -701,7 +790,7 @@ private struct PlayerMorePanel: View {
 private struct PlayerContainer: UIViewControllerRepresentable {
     let controller: AVPlayerViewController
     /// A tap on the picture, which also toggles AVKit's own controls.
-    var onTap: () -> Void = {}
+    var onTap: (PictureTap) -> Void = { _ in }
 
     func makeUIViewController(context: Context) -> PlayerHost { PlayerHost(player: controller) }
     func updateUIViewController(_ host: PlayerHost, context: Context) {
@@ -711,9 +800,12 @@ private struct PlayerContainer: UIViewControllerRepresentable {
     static func dismantleUIViewController(_ host: PlayerHost, coordinator: ()) { host.release() }
 }
 
+/// Which of AVKit's controls, shown or not, a tap on the picture landed on.
+private enum PictureTap { case playButton, skipButtons, elsewhere }
+
 private final class PlayerHost: UIViewController, UIGestureRecognizerDelegate {
     let player: AVPlayerViewController
-    var onTap: () -> Void = {}
+    var onTap: (PictureTap) -> Void = { _ in }
     /// Torn down: must not take the player back from its successor.
     private var isReleased = false
 
@@ -732,10 +824,18 @@ private final class PlayerHost: UIViewController, UIGestureRecognizerDelegate {
         tap.cancelsTouchesInView = false
         tap.delegate = self
         view.addGestureRecognizer(tap)
+        #if !targetEnvironment(macCatalyst)
+        PictureLevels.shared.attach(to: view)
+        #endif
         adopt()
     }
 
-    @objc private func tapped() { onTap() }
+    @objc private func tapped(_ tap: UITapGestureRecognizer) {
+        let point = tap.location(in: view), bounds = view.bounds
+        guard abs(point.y - bounds.midY) < 60 else { return onTap(.elsewhere) }
+        let side = abs(point.x - bounds.midX)
+        onTap(side < 70 ? .playButton : side < 220 ? .skipButtons : .elsewhere)
+    }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
@@ -817,84 +917,6 @@ private struct ChannelMenu: View {
             .playerChip()
         }
         .accessibilityLabel("线路：\(model.playback?.sourceName ?? "未选择")")
-    }
-}
-
-/// 画面亮度 and 代码伪装: hold the picture back so a match on a work screen
-/// does not catch the eye, lay a scrolling diff over it, or black it out
-/// while the sound carries on. On the Mac the same actions sit in the 画面
-/// menu with ⌘[ ⌘] ⌘' ⌘\.
-private struct PictureDimmingMenu: View {
-    @ObservedObject var session: PlayerSession
-    @State private var open = false
-
-    var body: some View {
-        Button { open.toggle() } label: {
-            HStack(spacing: 6) {
-                Image(systemName: session.isCovered ? "eye.slash" : session.dimming > 0 ? "sun.min" : "sun.max")
-                if session.isCovered {
-                    Text("已遮住")
-                } else {
-                    Text("亮度 \(Int(((1 - session.dimming) * 100).rounded()))%")
-                }
-                if session.codeVeil > 0 { Image(systemName: "chevron.left.forwardslash.chevron.right") }
-            }
-            .font(.footnote.weight(.semibold))
-            .padding(8)
-            .playerChip(highlighted: session.isCovered)
-        }
-        .accessibilityLabel("画面亮度和代码伪装")
-        .popover(isPresented: $open) {
-            panel.presentationCompactAdaptation(.popover)
-        }
-    }
-
-    /// Keyboard shortcuts exist only in the Mac menu bar.
-    private static func keys(_ text: String) -> String {
-        #if targetEnvironment(macCatalyst)
-        return text
-        #else
-        return ""
-        #endif
-    }
-
-    private var panel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("画面亮度")
-                    Spacer()
-                    Text("\(Int(((1 - session.dimming) * 100).rounded()))%").monospacedDigit()
-                        .foregroundStyle(Palette.secondaryText)
-                }
-                Slider(value: Binding(get: { 1 - session.dimming },
-                                      set: { session.isCovered = false; session.dimming = 1 - $0 }),
-                       in: (1 - PlayerSession.maxDimming)...1)
-                Text("只压暗视频，不动屏幕亮度和声音。" + Self.keys(" ⌘[ ⌘]")).font(.caption).foregroundStyle(Palette.secondaryText)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle("代码伪装", isOn: Binding(get: { session.codeVeil > 0 },
-                                             set: { session.setCodeVeil(on: $0) }))
-                HStack {
-                    Text("浓度").foregroundStyle(Palette.secondaryText)
-                    Slider(value: Binding(get: { session.codeVeil > 0 ? session.codeVeil : session.lastCodeVeil },
-                                          set: { session.codeVeil = $0 }),
-                           in: PlayerSession.codeVeilRange)
-                    Text("\(Int(((session.codeVeil > 0 ? session.codeVeil : session.lastCodeVeil) * 100).rounded()))%")
-                        .monospacedDigit().foregroundStyle(Palette.secondaryText)
-                }
-                Text("画面上滚动改代码的 diff，越淡越看得清球。" + Self.keys(" ⌘'")).font(.caption).foregroundStyle(Palette.secondaryText)
-            }
-            Button {
-                session.isCovered.toggle()
-            } label: {
-                Label(session.isCovered ? "显示画面" : "遮住画面（声音继续）" + Self.keys(" ⌘\\"),
-                      systemImage: session.isCovered ? "eye" : "eye.slash")
-            }
-        }
-        .font(.subheadline)
-        .padding(16)
-        .frame(width: 300)
     }
 }
 

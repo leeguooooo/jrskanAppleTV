@@ -133,7 +133,7 @@ struct CompactMatchListScreen: View {
                 }
             }
 
-            if sport == .all, model.filter == .all, let match = model.continueMatch {
+            if sport == .all, model.filter == .all, let match = model.continueMatch, match.id != hero?.id {
                 Section {
                     Button { path.append(MatchRoute(match: match)) } label: {
                         ContinueWatchingRow(match: match)
@@ -184,6 +184,7 @@ struct CompactMatchListScreen: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(20)
         .scoreboardList()
         .refreshable { await model.refresh() }
         .overlay {

@@ -442,7 +442,8 @@ private struct TerminalChannels: View {
                     Button { Task { await model.startManualPlayback(at: index) } } label: {
                         HStack(spacing: 0) {
                             Text("        \(index + 1)) ").foregroundStyle(C.faint)
-                            Text(channels[index].name)
+                            // ⑤ is a smudge at this size.
+                            Text(channels[index].name.applyingTransform(.init("[①-⑳] NFKC"), reverse: false) ?? channels[index].name)
                                 .foregroundStyle(model.playback?.sourceName == channels[index].name ? C.green : C.text)
                             Text("  # " + model.subtitle(for: channels[index], index: index)).foregroundStyle(C.faint)
                             Spacer(minLength: 0)

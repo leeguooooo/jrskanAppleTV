@@ -228,7 +228,8 @@ struct RegularMatchListScreen: View {
                 if !isSearching, let banner = appConfig.slot("home_banner") {
                     ConfigBanner(slot: banner).touchCard().padding(.horizontal, 16)
                 }
-                if !isSearching, model.filter != .recent, let match = model.continueMatch {
+                if !isSearching, model.filter != .recent, let match = model.continueMatch,
+                   match.id != model.sections.heroMatch(now: now)?.id {
                     Button { select(match, autoplay: true) } label: { TouchContinueWatching(match: match) }
                         .buttonStyle(.plain).padding(.horizontal, 16)
                 }

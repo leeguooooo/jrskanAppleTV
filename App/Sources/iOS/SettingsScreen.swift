@@ -65,11 +65,14 @@ struct SettingsScreen: View {
                 } label: {
                     Label("试一下一键伪装", systemImage: "terminal")
                 }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("敲两下手机背面就伪装")
-                    Text("设置 › 辅助功能 › 触控 › 轻点背面 › 轻点两下，选「伪装 / 恢复」（在「快捷指令」里也能找到它）。伪装时球赛照常播放、声音不停；在伪装画面上双击，或再敲两下背面，就切回来。离开 App 时也会自动盖上，多任务界面里看不到比赛。")
-                        .font(.caption)
-                        .foregroundStyle(Palette.secondaryText)
+                // Back Tap is an iPhone feature.
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("敲两下手机背面就伪装")
+                        Text("设置 › 辅助功能 › 触控 › 轻点背面 › 轻点两下，选「伪装 / 恢复」（在「快捷指令」里也能找到它）。伪装时球赛照常播放、声音不停；在伪装画面上双击，或再敲两下背面，就切回来。离开 App 时也会自动盖上，多任务界面里看不到比赛。")
+                            .font(.caption)
+                            .foregroundStyle(Palette.secondaryText)
+                    }
                 }
                 AlternateIconToggle()
             } header: {
@@ -88,8 +91,6 @@ struct SettingsScreen: View {
                         Label("录像", systemImage: "record.circle")
                     }
                 }
-            } header: {
-                Text("录像")
             }
             .scoreboardRow()
 
@@ -118,7 +119,7 @@ struct SettingsScreen: View {
             } header: {
                 Text("关注与记录")
             } footer: {
-                Text("左滑可移除单个关注球队。")
+                if !preferences.favoriteTeams.isEmpty { Text("左滑可移除单个关注球队。") }
             }
             .scoreboardRow()
 

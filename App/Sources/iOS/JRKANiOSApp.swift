@@ -60,6 +60,8 @@ struct JRKANiOSApp: App {
                 #if DEBUG
                 if DebugRoute.raw == "account" {
                     NavigationStack { AccountScreen() }
+                } else if DebugRoute.raw == "settings" {
+                    NavigationStack { SettingsScreen() }
                 } else if DebugRoute.raw?.hasPrefix("recordings") == true {
                     NavigationStack { RecordingsScreen() }
                 } else {

@@ -11,6 +11,7 @@ import Foundation
 /// Routes:
 ///   account         open the account screen at launch (pair with
 ///                   `-account-mock trial|member|expired|free`)
+///   settings        iOS: open 设置 at launch
 ///   recordings      iOS: open the recordings list at launch
 ///   recordings:play iOS: …and play the newest recording
 ///   replays         iOS: open 回看 from the toolbar at launch

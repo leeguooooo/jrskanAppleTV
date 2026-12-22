@@ -49,6 +49,7 @@ struct ReplayDisclaimerSheet: View {
                     Text(ReplayDisclaimer.agree).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .foregroundStyle(Palette.onAccent)
                 Button(ReplayDisclaimer.decline, role: .cancel, action: onDecline)
                     .frame(maxWidth: .infinity)
             } else {
@@ -59,7 +60,8 @@ struct ReplayDisclaimerSheet: View {
         #if os(tvOS)
         .frame(maxWidth: 1100)
         #else
-        .presentationDetents([.medium, .large])
+        // Tall enough on a phone to read every point without scrolling.
+        .presentationDetents([.fraction(0.72), .large])
         #endif
         .interactiveDismissDisabled(onAgree != nil)
         .background(Palette.backgroundTop.ignoresSafeArea())

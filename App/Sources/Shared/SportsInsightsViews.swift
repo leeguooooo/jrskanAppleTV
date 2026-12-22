@@ -32,13 +32,15 @@ private enum SportsDataStyle {
     static let right = Palette.away
     static let line = Palette.hairline
     #if os(tvOS)
-    static let rowHeight: CGFloat = 58
-    static let playerWidth: CGFloat = 210
-    static let cellWidth: CGFloat = 94
+    static let rowHeight: CGFloat = 50
+    static let playerWidth: CGFloat = 190
+    static let cellWidth: CGFloat = 74
+    static let gap: CGFloat = 28
     #else
-    static let rowHeight: CGFloat = 44
-    static let playerWidth: CGFloat = 116
-    static let cellWidth: CGFloat = 60
+    static let rowHeight: CGFloat = 38
+    static let playerWidth: CGFloat = 108
+    static let cellWidth: CGFloat = 50
+    static let gap: CGFloat = 18
     #endif
 }
 
@@ -66,40 +68,30 @@ struct SportsStatsContent: View {
     /// One quiet line instead of the large placeholder while there is no
     /// data, for screens where the statistics are not the main content.
     var compactWhenEmpty = false
-    @State private var refreshRevision = 0
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: SportsDataTab = .overview
     @State private var selectedTeam = 0
+    /// How far the player table is scrolled sideways; its pinned header follows.
+    @State private var tableOffset: CGFloat = 0
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
-        VStack(alignment: .leading, spacing: verticalSizeClass == .compact ? 16 : 24) {
-            HStack {
-                Spacer()
-                Button { refreshRevision += 1 } label: {
-                    Label(model.isRefreshing ? "刷新中…" : "刷新", systemImage: "arrow.clockwise")
-                }
-                .disabled(model.mid == nil || model.isRefreshing)
-                .font(.subheadline)
-            }
+        // The player table's header pins to the top of the enclosing scroll
+        // view, so a column keeps its name however far down the list goes.
+        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
             if let snapshot = model.snapshot {
-                if showsScoreboard { scoreboard(snapshot) }
-                if let source = snapshot.scoreSourceName, source != snapshot.sourceName {
-                    Text("比分来源：\(source)").font(.caption).foregroundStyle(Palette.secondaryText)
-                }
-                tabBar
+                if showsScoreboard { scoreboard(snapshot).padding(.bottom, SportsDataStyle.gap) }
+                tabBar.padding(.bottom, SportsDataStyle.gap)
                 if tab == .overview {
-                    if let periods = snapshot.periodTable { periodScores(periods); tableSource(periods) }
-                    if let comparison = snapshot.comparisonTable { teamComparison(comparison, snapshot: snapshot); tableSource(comparison) }
+                    if let periods = snapshot.periodTable { periodScores(periods).padding(.bottom, SportsDataStyle.gap) }
+                    if let comparison = snapshot.comparisonTable { teamComparison(comparison, snapshot: snapshot) }
                     if snapshot.periodTable == nil && snapshot.comparisonTable == nil { noStatistics }
                 } else {
                     playerStatistics(snapshot)
                 }
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle")
-                    Text("\(snapshot.sourceName)  \(snapshot.updatedAt.formatted(date: .omitted, time: .standard)) 获取")
-                }
-                .font(.caption).foregroundStyle(Palette.secondaryText)
+                Text(footnote(snapshot))
+                    .font(.caption).foregroundStyle(Palette.secondaryText)
+                    .padding(.top, SportsDataStyle.gap)
             } else if compactWhenEmpty {
                 Label(model.status, systemImage: "chart.bar.xaxis")
                     .font(.footnote).foregroundStyle(Palette.secondaryText)
@@ -111,16 +103,12 @@ struct SportsStatsContent: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 180)
             }
-            if model.snapshot != nil && !model.status.isEmpty {
-                Label(model.status, systemImage: "clock.arrow.circlepath")
-                    .font(.caption).foregroundStyle(Palette.secondaryText)
-            }
         }
         #if DEBUG
         .onAppear { if CommandLine.arguments.contains("-stats-players") { tab = .players } }
         #endif
-        .task(id: "\(scenePhase)-\(model.mid ?? "")-\(refreshRevision)") {
-            guard scenePhase == .active else { return }
+        .task(id: "\(scenePhase.showsLiveData)-\(model.mid ?? "")") {
+            guard scenePhase.showsLiveData else { return }
             await model.refresh()
         }
         .foregroundStyle(Palette.primaryText)
@@ -128,9 +116,11 @@ struct SportsStatsContent: View {
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder
-    private func tableSource(_ table: SportsTable) -> some View {
-        if !table.sourceName.isEmpty { Text("来源：\(table.sourceName)").font(.caption).foregroundStyle(Palette.secondaryText) }
+    /// Where the numbers come from and how fresh they are; it updates itself
+    /// every ten seconds, so there is no refresh button.
+    private func footnote(_ snapshot: SportsSnapshot) -> String {
+        let time = snapshot.updatedAt.formatted(date: .omitted, time: .standard)
+        return model.status.isEmpty ? "\(snapshot.sourceName) · \(time) 更新" : "\(model.status) · \(time)"
     }
 
     private var tabBar: some View {
@@ -243,8 +233,9 @@ struct SportsStatsContent: View {
                 ScrollView(.horizontal) {
                     VStack(spacing: 0) {
                         periodRow(table.headers, cellWidth: width, header: true)
+                        let unplayed = Self.unplayedColumns(table)
                         ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
-                            periodRow(row, cellWidth: width, header: false)
+                            periodRow(row.enumerated().map { unplayed.contains($0.offset) ? "–" : $0.element }, cellWidth: width, header: false)
                         }
                     }
                     .font(.subheadline.monospacedDigit())
@@ -255,6 +246,18 @@ struct SportsStatsContent: View {
             }
             .frame(height: SportsDataStyle.rowHeight * CGFloat(table.rows.count + 1))
         }
+    }
+
+    /// Quarters still to come arrive as 0 for both sides. Only trailing ones
+    /// count: a scoreless half in football is a real 0.
+    private static func unplayedColumns(_ table: SportsTable) -> Set<Int> {
+        guard table.headers.count >= 6 else { return [] }
+        var columns = Set<Int>()
+        for column in stride(from: table.headers.count - 2, through: 2, by: -1) {
+            guard table.rows.allSatisfy({ ["0", "", "-", "—"].contains($0[safe: column] ?? "0") }) else { break }
+            columns.insert(column)
+        }
+        return columns
     }
 
     private func periodRow(_ row: [String], cellWidth: CGFloat, header: Bool) -> some View {
@@ -272,7 +275,7 @@ struct SportsStatsContent: View {
     }
 
     private func teamComparison(_ table: SportsTable, snapshot: SportsSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 14) {
             sectionTitle("球队对比")
             HStack {
                 Label(snapshot.left, systemImage: "circle.fill").foregroundStyle(SportsDataStyle.left)
@@ -280,7 +283,7 @@ struct SportsStatsContent: View {
                 Label(snapshot.right, systemImage: "circle.fill").foregroundStyle(SportsDataStyle.right)
             }.font(.caption.weight(.semibold))
             ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
-                VStack(spacing: 8) {
+                VStack(spacing: 5) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(row[safe: 1] ?? "—").font(BrandFont.numeric(15, relativeTo: .subheadline)).foregroundStyle(Palette.primaryText)
                         Spacer(minLength: 4)
@@ -295,10 +298,16 @@ struct SportsStatsContent: View {
                                 RoundedRectangle(cornerRadius: 2).fill(SportsDataStyle.left).frame(width: max(0, geometry.size.width - 3) * CGFloat(metric.leftShare))
                                 RoundedRectangle(cornerRadius: 2).fill(SportsDataStyle.right)
                             }
+                            // Nothing on either side is an empty bar, not a draw.
+                            .opacity(metric.left + metric.right == 0 ? 0 : 1)
+                            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 2))
                         }.frame(height: 5)
                     }
                 }
                 .accessibilityElement(children: .combine)
+                #if os(tvOS)
+                .padding(8).modifier(FocusRow())
+                #endif
             }
         }
     }
@@ -306,40 +315,87 @@ struct SportsStatsContent: View {
     @ViewBuilder
     private func playerStatistics(_ snapshot: SportsSnapshot) -> some View {
         let tables = snapshot.playerTables
-        if !tables.isEmpty {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    ForEach(Array(tables.enumerated()), id: \.offset) { index, table in
-                        Button { selectedTeam = index } label: {
-                            Text(table.title.components(separatedBy: " · ").first ?? table.title)
-                                .font(.subheadline.weight(.semibold))
-                                .padding(.vertical, 10).padding(.horizontal, 18)
-                                .background(selectedTeam == index ? Palette.accent.opacity(0.16) : Palette.surface,
-                                            in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(selectedTeam == index ? Palette.accent : .clear))
-                        }
-                        #if os(tvOS)
-                        .buttonStyle(.bordered)
-                        #else
-                        .buttonStyle(.plain)
-                        #endif
-                        .accessibilityAddTraits(selectedTeam == index ? [.isSelected] : [])
+        if tables.isEmpty { noStatistics } else {
+            HStack(spacing: 10) {
+                ForEach(Array(tables.enumerated()), id: \.offset) { index, table in
+                    Button { selectedTeam = index } label: {
+                        Text(table.title.components(separatedBy: " · ").first ?? table.title)
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.vertical, 8).padding(.horizontal, 16)
+                            .background(selectedTeam == index ? Palette.accent.opacity(0.16) : Palette.surface,
+                                        in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(selectedTeam == index ? Palette.accent : .clear))
                     }
-                    Spacer(minLength: 0)
+                    #if os(tvOS)
+                    .buttonStyle(.bordered)
+                    #else
+                    .buttonStyle(.plain)
+                    #endif
+                    .accessibilityAddTraits(selectedTeam == index ? [.isSelected] : [])
                 }
-                let table = tables[min(selectedTeam, tables.count - 1)]
-                tableSource(table)
-                frozenPlayerTable(table)
-                Text("球员姓名固定，左右滚动查看其余统计").font(.caption).foregroundStyle(Palette.secondaryText)
             }
-        } else { noStatistics }
+            .padding(.bottom, SportsDataStyle.gap)
+            let table = shownColumns(tables[min(selectedTeam, tables.count - 1)])
+            let played = table.rows.filter(SportsTable.hasPlayed)
+            let rows = played.isEmpty ? table.rows : played
+            Section {
+                playerRows(rows)
+                let bench = played.isEmpty ? [] : table.rows.filter { !SportsTable.hasPlayed($0) }.compactMap(\.first)
+                if !bench.isEmpty {
+                    Text("未上场：" + bench.joined(separator: "、"))
+                        .font(.caption).foregroundStyle(Palette.secondaryText).padding(.top, 12)
+                }
+            } header: { playerHeader(table) }
+        }
     }
 
-    private func frozenPlayerTable(_ table: SportsTable) -> some View {
+    /// The remote has no easy way to pan a table sideways: on the TV show the
+    /// columns that matter, all at once.
+    private func shownColumns(_ table: SportsTable) -> SportsTable {
+        #if os(tvOS)
+        let wanted = ["时间", "得分", "篮板", "助攻", "投篮", "三分", "+/-"]
+        let columns = [0] + wanted.compactMap { table.headers.firstIndex(of: $0) }
+        guard columns.count > 3 else { return table }
+        return SportsTable(title: table.title, headers: columns.map { table.headers[$0] },
+                           rows: table.rows.map { row in columns.map { row[safe: $0] ?? "—" } }, sourceName: table.sourceName)
+        #else
+        return table
+        #endif
+    }
+
+    private func playerHeader(_ table: SportsTable) -> some View {
+        HStack(spacing: 0) {
+            playerCell(table.headers.first ?? "球员", column: 0, header: true, total: false)
+            playerDataRow(Array(table.headers.dropFirst()), header: true, total: false)
+                .fixedSize()
+                .offset(x: -tableOffset)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .clipped()
+        }
+        .font(BrandFont.numeric(14, relativeTo: .subheadline))
+        .background(Palette.card)
+    }
+
+    @ViewBuilder
+    private func playerRows(_ rows: [[String]]) -> some View {
+        #if os(tvOS)
+        // Each row takes focus, which is what scrolls a list on the TV.
+        VStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                HStack(spacing: 0) {
+                    playerCell(row.first ?? "—", column: 0, header: false, total: row.first == "统计")
+                    playerDataRow(Array(row.dropFirst()), header: false, total: row.first == "统计")
+                    Spacer(minLength: 0)
+                }
+                .background(index.isMultiple(of: 2) ? Color.clear : Palette.surface.opacity(0.5))
+                .modifier(FocusRow())
+            }
+        }
+        .font(BrandFont.numeric(14, relativeTo: .subheadline))
+        #else
         HStack(alignment: .top, spacing: 0) {
             VStack(spacing: 0) {
-                playerCell(table.headers.first ?? "球员", column: 0, header: true, total: false)
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     playerCell(row.first ?? "—", column: 0, header: false, total: row.first == "统计")
                         .background(index.isMultiple(of: 2) ? Color.clear : Palette.surface.opacity(0.5))
                 }
@@ -348,19 +404,19 @@ struct SportsStatsContent: View {
             .overlay(alignment: .trailing) { Rectangle().fill(SportsDataStyle.line).frame(width: 1) }
             ScrollView(.horizontal) {
                 VStack(spacing: 0) {
-                    playerDataRow(Array(table.headers.dropFirst()), header: true, total: false)
-                    ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         playerDataRow(Array(row.dropFirst()), header: false, total: row.first == "统计")
                             .background(index.isMultiple(of: 2) ? Color.clear : Palette.surface.opacity(0.5))
                     }
                 }
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    -proxy.frame(in: .scrollView(axis: .horizontal)).minX
+                } action: { tableOffset = $0 }
             }
-            #if os(tvOS)
-            .focusable()
-            #endif
+            .scrollIndicators(.hidden)
         }
         .font(BrandFont.numeric(14, relativeTo: .subheadline))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        #endif
     }
 
     private func playerDataRow(_ row: [String], header: Bool, total: Bool) -> some View {
@@ -385,6 +441,54 @@ struct SportsStatsContent: View {
     private var noStatistics: some View {
         Text("暂无本场技术统计").font(.subheadline).foregroundStyle(Palette.secondaryText)
             .frame(maxWidth: .infinity, minHeight: 100)
+    }
+}
+
+#if os(tvOS)
+/// A line of text the remote can land on, so the list scrolls.
+private struct FocusRow: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+        content
+            .background(focused ? Palette.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .focusable()
+            .focused($focused)
+    }
+}
+#endif
+
+/// The score on one line, for the head of a panel beside the picture.
+struct SportsScoreLine: View {
+    @ObservedObject var model: MatchInsightsModel
+    #if os(tvOS)
+    private let crest: CGFloat = 48, digits: CGFloat = 48
+    #else
+    private let crest: CGFloat = 26, digits: CGFloat = 30
+    #endif
+
+    var body: some View {
+        if let snapshot = model.snapshot {
+            HStack(spacing: 8) {
+                TeamCrest(url: snapshot.leftBadge, teamName: snapshot.left, size: crest)
+                Text(snapshot.left).lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 4)
+                VStack(spacing: 0) {
+                    LEDScore(text: snapshot.score, size: digits).fixedSize()
+                        .accessibilityLabel("比分 \(snapshot.score)")
+                    Text(snapshot.period).font(.caption2).foregroundStyle(Palette.live).lineLimit(1)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 4)
+                Text(snapshot.right).lineLimit(1).minimumScaleFactor(0.6)
+                TeamCrest(url: snapshot.rightBadge, teamName: snapshot.right, size: crest)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Palette.primaryText)
+        } else {
+            Text("比赛数据").font(BrandFont.heading(19, relativeTo: .headline))
+                .foregroundStyle(Palette.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

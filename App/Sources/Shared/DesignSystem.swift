@@ -173,7 +173,7 @@ enum Palette {
 
     static let primaryText = Color(hex: 0xF3EBDD)
     static let secondaryText = Color(hex: 0x8C8274)
-    static let tertiaryText = Color(hex: 0x5C544A)
+    static let tertiaryText = Color(hex: 0x7D7365)
 
     static var background: LinearGradient {
         LinearGradient(
