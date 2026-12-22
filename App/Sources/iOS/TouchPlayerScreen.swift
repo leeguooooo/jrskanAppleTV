@@ -40,19 +40,6 @@ struct TouchPlayerScreen: View {
     #if targetEnvironment(macCatalyst) && DEBUG
     @Environment(\.openWindow) private var openWindow
     #endif
-    #if targetEnvironment(macCatalyst)
-    @ObservedObject private var commentsWindows = CommentsWindowPresence.shared
-    #endif
-
-    /// What is left of the picture for the danmaku; none on the Mac while a
-    /// comments window shows the same comments.
-    private var danmakuVisibility: Double {
-        #if targetEnvironment(macCatalyst)
-        if commentsWindows.isOpen { return 0 }
-        #endif
-        return session.pictureVisibility
-    }
-
     var body: some View {
         stage
         .task(id: model.notice) {
@@ -232,7 +219,7 @@ struct TouchPlayerScreen: View {
                 Color.black
                 PlayerContainer(controller: session.controller, onTap: togglePictureControls)
                 SportsDanmakuOverlay(model: model.insights)
-                    .opacity(danmakuVisibility)
+                    .opacity(session.pictureVisibility)
                 codeVeil
                 controls(showsStatistics: false)
             }
@@ -329,7 +316,7 @@ struct TouchPlayerScreen: View {
                 }
                 #endif
             SportsDanmakuOverlay(model: model.insights)
-                .opacity(danmakuVisibility)
+                .opacity(session.pictureVisibility)
                 .ignoresSafeArea()
             codeVeil
             #if !targetEnvironment(macCatalyst)
@@ -377,6 +364,11 @@ struct TouchPlayerScreen: View {
                 Text(notice).font(.caption).foregroundStyle(Palette.primaryText)
                     .padding(8).playerChip()
             }
+            if session.isConnecting && model.resolvingIndex == nil {
+                Label("正在缓冲…", systemImage: "arrow.down.circle")
+                    .font(.footnote).foregroundStyle(Palette.primaryText)
+                    .padding(8).playerChip()
+            }
             if model.resolvingIndex != nil {
                 Label("正在恢复播放…", systemImage: "arrow.clockwise")
                     .font(.footnote).foregroundStyle(Palette.primaryText)
@@ -401,8 +393,13 @@ struct TouchPlayerScreen: View {
         ViewThatFits(in: .horizontal) {
             overlayRow(compact: false)
             overlayRow(compact: true)
+            overlayRow(compact: true).labelStyle(.iconOnly)
+            // Beside the open 数据 panel even that can be too wide. A row wider
+            // than the picture would push the whole layout out of the window.
+            ScrollView(.horizontal) { overlayRow(compact: true).labelStyle(.iconOnly) }
+                .scrollIndicators(.hidden)
+                .fixedSize(horizontal: false, vertical: true)
         }
-
         .labelStyle(.titleAndIcon)
         .foregroundStyle(Palette.primaryText)
         #if targetEnvironment(macCatalyst)
@@ -709,7 +706,7 @@ private struct PlayerContainer: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> PlayerHost { PlayerHost(player: controller) }
     func updateUIViewController(_ host: PlayerHost, context: Context) {
         host.onTap = onTap
-        host.adopt()
+        host.adoptAfterUpdate()
     }
     static func dismantleUIViewController(_ host: PlayerHost, coordinator: ()) { host.release() }
 }
@@ -717,6 +714,8 @@ private struct PlayerContainer: UIViewControllerRepresentable {
 private final class PlayerHost: UIViewController, UIGestureRecognizerDelegate {
     let player: AVPlayerViewController
     var onTap: () -> Void = {}
+    /// Torn down: must not take the player back from its successor.
+    private var isReleased = false
 
     init(player: AVPlayerViewController) {
         self.player = player
@@ -746,8 +745,16 @@ private final class PlayerHost: UIViewController, UIGestureRecognizerDelegate {
         adopt()
     }
 
+    /// SwiftUI is in the middle of an update here. On the Mac, adding AVKit's
+    /// controls to the window under the pointer hit-tests at once, which asks
+    /// SwiftUI for that same update again and hangs the app; wait for it to end.
+    func adoptAfterUpdate() {
+        guard player.parent !== self else { return }
+        DispatchQueue.main.async { [weak self] in self?.adopt() }
+    }
+
     func adopt() {
-        guard isViewLoaded, player.parent !== self else { return }
+        guard !isReleased, isViewLoaded, player.parent !== self else { return }
         if player.parent != nil {
             player.willMove(toParent: nil)
             player.view.removeFromSuperview()
@@ -761,6 +768,7 @@ private final class PlayerHost: UIViewController, UIGestureRecognizerDelegate {
     }
 
     func release() {
+        isReleased = true
         guard player.parent === self else { return }
         player.willMove(toParent: nil)
         player.view.removeFromSuperview()

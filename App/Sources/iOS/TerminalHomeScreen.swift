@@ -454,6 +454,8 @@ private struct TerminalChannels: View {
             }
         }
         .modifier(ReplayFooter(match: model.match))
+        // Feeds 数据 and the comments over the picture; the player only shows them.
+        .modifier(SportsInsightsLifecycle(model: model.insights, match: model.match, channels: model.resolvedChannels))
         .task {
             guard model.channels == nil else { return }
             await model.loadChannels()

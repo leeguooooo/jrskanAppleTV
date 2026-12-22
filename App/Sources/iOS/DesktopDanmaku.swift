@@ -229,6 +229,26 @@ private final class DesktopDanmakuView: UIView {
         subviews.forEach { $0.layer.removeAllAnimations(); $0.removeFromSuperview() }
     }
 
+    /// White text with a dark edge that reads on any desktop. The edge is drawn
+    /// first and the fill over it: the system font builds a glyph from
+    /// overlapping strokes, and an edge drawn on top (a negative
+    /// `strokeWidth`) outlines every one of them inside the character.
+    static func outlined(_ text: String, size: Double) -> UIImage {
+        let font = UIFont.systemFont(ofSize: size, weight: .semibold)
+        let edge = NSAttributedString(string: text, attributes: [
+            .font: font, .strokeWidth: 14, .strokeColor: UIColor.black.withAlphaComponent(0.8)])
+        let fill = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.white])
+        let bounds = fill.size()
+        let margin = ceil(size * 0.2)
+        let canvas = CGSize(width: ceil(bounds.width) + margin * 2, height: ceil(bounds.height) + margin * 2)
+        return UIGraphicsImageRenderer(size: canvas).image { context in
+            context.cgContext.setLineJoin(.round)
+            let origin = CGPoint(x: margin, y: margin)
+            edge.draw(at: origin)
+            fill.draw(at: origin)
+        }
+    }
+
     private func emit() {
         guard window != nil, bounds.width > 200 else { return }
         queue.removeAll { Date().timeIntervalSince($0.postedAt) > 180 }
@@ -240,19 +260,7 @@ private final class DesktopDanmakuView: UIView {
         guard let lane = laneFree.firstIndex(where: { $0 <= now }) else { return }
         queue.removeFirst()
 
-        let label = UILabel()
-        let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(0.9)
-        shadow.shadowBlurRadius = 3
-        shadow.shadowOffset = .zero
-        label.attributedText = NSAttributedString(string: comment.text, attributes: [
-            .font: UIFont.systemFont(ofSize: fontSize, weight: .bold),
-            .foregroundColor: UIColor.white,
-            .strokeColor: UIColor.black.withAlphaComponent(0.85),
-            .strokeWidth: -2.5,
-            .shadow: shadow,
-        ])
-        label.sizeToFit()
+        let label = UIImageView(image: Self.outlined(comment.text, size: fontSize))
         let top = max(40, bounds.height * 0.06)
         label.frame.origin = CGPoint(x: bounds.width, y: top + CGFloat(lane) * lineHeight)
         addSubview(label)

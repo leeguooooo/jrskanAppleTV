@@ -66,8 +66,11 @@ struct PlaybackHealthMonitor {
     }
 
     /// `buffered` is the end of the loaded media ranges, if known.
+    /// `waitingForNetwork`: the network itself is down or being buffered
+    /// against, so the channel gets the longer limit.
     mutating func sample(now: TimeInterval, mediaTime: Double, playing: Bool,
-                         paused: Bool, ready: Bool, itemFailed: Bool, buffered: Double? = nil) -> Event? {
+                         paused: Bool, ready: Bool, itemFailed: Bool, buffered: Double? = nil,
+                         waitingForNetwork: Bool = false) -> Event? {
         guard !failed else { return nil }
         let delta = max(0, now - lastSample)
         lastSample = now
@@ -99,7 +102,7 @@ struct PlaybackHealthMonitor {
             stablePlayback = 0
             wasAdvancing = false
         }
-        let downloading = now - lastDataArrival < stallTimeout
+        let downloading = waitingForNetwork || now - lastDataArrival < stallTimeout
         let waited = firstFrameElapsed == nil ? activeElapsed : now - lastProgress
         let limit = firstFrameElapsed == nil ? startupTimeout : stallTimeout
         if waited >= limit && (!downloading || waited >= slowNetworkTimeout) {

@@ -2,6 +2,12 @@ import AVKit
 import Combine
 import SwiftUI
 
+extension ScenePhase {
+    /// On the Mac the scene turns inactive as soon as another app is in front,
+    /// with the match still on screen; only the background stops live data.
+    var showsLiveData: Bool { self != .background }
+}
+
 /// Kept on the match route, independent of whether the data panel is open.
 struct SportsInsightsLifecycle: ViewModifier {
     @ObservedObject var model: MatchInsightsModel
@@ -9,8 +15,8 @@ struct SportsInsightsLifecycle: ViewModifier {
     let channels: [MatchSource]
     @Environment(\.scenePhase) private var scenePhase
     func body(content: Content) -> some View {
-        content.task(id: "\(scenePhase)-\(channels.map(\.id).joined(separator: ","))") {
-            guard scenePhase == .active else { return }
+        content.task(id: "\(scenePhase.showsLiveData)-\(channels.map(\.id).joined(separator: ","))") {
+            guard scenePhase.showsLiveData else { return }
             await model.watch(match: match, channels: channels)
         }
     }
@@ -437,11 +443,11 @@ struct SportsDanmakuOverlay: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        DanmakuCanvas(comments: model.comments, enabled: model.danmakuEnabled && scenePhase == .active)
+        DanmakuCanvas(comments: model.comments, enabled: model.danmakuEnabled && scenePhase.showsLiveData)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .task(id: "\(model.mid ?? "")-\(model.danmakuEnabled)-\(scenePhase)") {
-                guard scenePhase == .active else { return }
+            .task(id: "\(model.mid ?? "")-\(model.danmakuEnabled)-\(scenePhase.showsLiveData)") {
+                guard scenePhase.showsLiveData else { return }
                 await model.watchComments()
             }
     }

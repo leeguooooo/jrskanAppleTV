@@ -14,17 +14,6 @@ enum CommentsWindow {
     @MainActor static var channels: [String: [MatchSource]] = [:]
 }
 
-/// How many comments windows are open: while one is, the danmaku over the
-/// video is redundant and only draws the eye, so the player hides it.
-@MainActor
-final class CommentsWindowPresence: ObservableObject {
-    static let shared = CommentsWindowPresence()
-    @Published private(set) var openCount = 0
-    var isOpen: Bool { openCount > 0 }
-    func opened() { openCount += 1 }
-    func closed() { openCount = max(0, openCount - 1) }
-}
-
 /// Provider emoticon codes such as [笑哭了] shown as the emoji they stand for;
 /// unknown codes stay as written.
 enum CommentEmoji {
@@ -226,8 +215,6 @@ struct CommentsWindowScreen: View {
             guard scenePhase != .background, let match, let channels, CommentFeedModel.hasComments(match) else { return }
             await insights.watch(match: match, channels: channels)
         }
-        .onAppear { CommentsWindowPresence.shared.opened() }
-        .onDisappear { CommentsWindowPresence.shared.closed() }
     }
 
     private var header: some View {

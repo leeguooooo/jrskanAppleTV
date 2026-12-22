@@ -37,9 +37,10 @@ protocol HLSLoading: Sendable {
 
 struct URLSessionHLSLoader: HLSLoading {
     var session: URLSession = .shared
+    var timeout: TimeInterval = 15
 
     func load(_ url: URL) async throws -> (Data, URL) {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.setValue(JRSClient.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -332,20 +333,20 @@ final class HLSRecorder: ObservableObject, Identifiable {
 
     // MARK: - Helpers
 
-    static func fileExtension(for url: URL) -> String {
+    nonisolated static func fileExtension(for url: URL) -> String {
         let ext = url.pathExtension.lowercased()
         return ["ts", "m4s", "mp4", "m4v", "aac", "m4a"].contains(ext) ? ext : "ts"
     }
 
     /// AES-128 HLS without an IV attribute uses the media sequence number,
     /// big-endian, as the IV.
-    static func sequenceIV(_ sequence: Int) -> Data {
+    nonisolated static func sequenceIV(_ sequence: Int) -> Data {
         var data = Data(repeating: 0, count: 8)
         withUnsafeBytes(of: UInt64(sequence).bigEndian) { data.append(contentsOf: $0) }
         return data
     }
 
-    static func decryptAES128(_ data: Data, key: Data, iv: Data) -> Data? {
+    nonisolated static func decryptAES128(_ data: Data, key: Data, iv: Data) -> Data? {
         guard key.count == kCCKeySizeAES128, iv.count == kCCBlockSizeAES128 else { return nil }
         var output = Data(count: data.count + kCCBlockSizeAES128)
         let outputCapacity = output.count

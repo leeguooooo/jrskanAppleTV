@@ -83,6 +83,12 @@ final class PlayerSession: NSObject, ObservableObject {
     private var shownRequestID: UUID?
     private var playbackObservation: AnyCancellable?
     private let endObserver = PlaybackEndObserver()
+    /// Phones play live streams through a cushion (see `LiveBuffer`).
+    private var buffer: LiveBuffer?
+    private var connecting: Task<Void, Never>?
+    private var externalObservation: AnyCancellable?
+    /// The first seconds of a stream are being fetched.
+    @Published private(set) var isConnecting = false
 
     override private init() {
         dimming = min(Self.maxDimming, max(0, UserDefaults.standard.double(forKey: Self.dimmingKey)))
@@ -102,6 +108,18 @@ final class PlayerSession: NSObject, ObservableObject {
         controller.delegate = self
         PlayerWatermark.install(on: controller)
         installDimView()
+        // AirPlay hands the TV the URL, and it cannot reach this phone's
+        // loopback address: give it the stream itself.
+        externalObservation = player.publisher(for: \.isExternalPlaybackActive)
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] external in
+                MainActor.assumeIsolated {
+                    guard external, let self, self.buffer != nil,
+                          let request = self.model?.playback, request.id == self.shownRequestID else { return }
+                    self.play(request, from: request.url, buffer: nil)
+                }
+            }
         // Replays remember where they were left; live streams ignore this.
         player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 1), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
@@ -203,9 +221,13 @@ final class PlayerSession: NSObject, ObservableObject {
     func end() {
         watchdog?.cancel()
         watchdog = nil
+        connecting?.cancel()
+        connecting = nil
+        isConnecting = false
         endObserver.stop()
         player.pause()
         player.replaceCurrentItem(with: nil)
+        use(nil)
         shownRequestID = nil
         playbackObservation = nil
         pendingRestore?(false)
@@ -228,11 +250,66 @@ final class PlayerSession: NSObject, ObservableObject {
         }
         guard request.id != shownRequestID, let model else { return }
         shownRequestID = request.id
-        let item = AVPlayerItem(url: request.url)
+        connecting?.cancel()
+        isConnecting = false
+        #if !targetEnvironment(macCatalyst)
+        if !model.isReplay && !player.isExternalPlaybackActive {
+            connect(request)
+            return
+        }
+        #endif
+        play(request, from: request.url, buffer: nil)
+    }
+
+    /// Opens the stream through a live buffer. What was playing carries on
+    /// until the new stream has something to show. A stream the buffer cannot
+    /// serve goes to the player directly.
+    private func connect(_ request: PlaybackRequest) {
+        isConnecting = true
+        connecting = Task { [weak self] in
+            let fresh = LiveBuffer(source: request.url)
+            var url: URL?
+            do {
+                try await fresh.start()
+                url = try await RecordingServer.shared.add(fresh)
+            } catch {
+                fresh.stop()
+                #if DEBUG
+                print("live buffer: playing directly, \(error)")
+                #endif
+            }
+            guard let self, !Task.isCancelled, self.shownRequestID == request.id else {
+                fresh.stop()
+                RecordingServer.shared.remove(fresh)
+                return
+            }
+            self.isConnecting = false
+            let external = self.player.isExternalPlaybackActive
+            if external { fresh.stop(); RecordingServer.shared.remove(fresh) }
+            if let url, !external {
+                self.play(request, from: url, buffer: fresh)
+            } else {
+                self.play(request, from: request.url, buffer: nil)
+            }
+        }
+    }
+
+    private func use(_ next: LiveBuffer?) {
+        if let old = buffer, old !== next {
+            old.stop()
+            RecordingServer.shared.remove(old)
+        }
+        buffer = next
+    }
+
+    private func play(_ request: PlaybackRequest, from url: URL, buffer next: LiveBuffer?) {
+        guard let model else { return }
+        let item = AVPlayerItem(url: url)
         #if !targetEnvironment(macCatalyst)
         item.externalMetadata = metadataItems(for: request, match: model.match)
         #endif
         player.replaceCurrentItem(with: item)
+        use(next)
         endObserver.observe(item) { [weak model] finished in
             // A replay that reached its end is over, not broken.
             if finished, model?.isReplay == true { model?.replayFinished(); return }
@@ -283,17 +360,37 @@ final class PlayerSession: NSObject, ObservableObject {
         watchdog?.cancel()
         watchdog = Task { @MainActor [weak self] in
             var health = PlaybackHealthMonitor(now: ProcessInfo.processInfo.systemUptime)
+            var pausedFor = 0.0, isDry = false, cushion = 6.0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 guard !Task.isCancelled, let self, let model = self.model,
                       model.playback?.id == requestID else { return }
                 let player = self.player
+                if let buffer = self.buffer {
+                    pausedFor = player.timeControlStatus == .paused ? pausedFor + 0.5 : 0
+                    buffer.setIdle(pausedFor >= 30)
+                    // Ran dry mid-match: gather a cushion, a bigger one each time.
+                    let dry = health.confirmed && player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                    if dry && !isDry {
+                        buffer.hold(untilAhead: cushion)
+                        cushion = min(14, cushion + 4)
+                    }
+                    isDry = dry
+                    // Only between the two speeds, so one the viewer picks stays.
+                    if health.confirmed, player.timeControlStatus == .playing, [0.95, 1].contains(player.rate),
+                       let loaded = player.currentItem?.loadedTimeRanges.last {
+                        let ahead = CMTimeRangeGetEnd(loaded.timeRangeValue).seconds - player.currentTime().seconds
+                        let rate = LiveBuffer.rate(ahead: ahead, current: player.rate)
+                        if rate != player.rate { player.rate = rate }
+                    }
+                }
                 let event = health.sample(now: ProcessInfo.processInfo.systemUptime,
                     mediaTime: player.currentTime().seconds, playing: player.timeControlStatus == .playing,
                     paused: player.timeControlStatus == .paused && player.currentItem?.status != .unknown,
                     ready: self.hasPicture,
                     itemFailed: player.currentItem?.status == .failed,
-                    buffered: player.currentItem?.loadedTimeRanges.last.map { CMTimeRangeGetEnd($0.timeRangeValue).seconds })
+                    buffered: player.currentItem?.loadedTimeRanges.last.map { CMTimeRangeGetEnd($0.timeRangeValue).seconds },
+                    waitingForNetwork: self.buffer?.isWaitingForNetwork ?? false)
                 switch event {
                 case .confirmed(let startup):
                     model.confirmPlayback(requestID: requestID, startupSeconds: startup)

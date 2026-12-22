@@ -23,6 +23,8 @@ final class RecordingServer: @unchecked Sendable {
     private var port: NWEndpoint.Port?
     /// Recordings still being written; their playlists have no ENDLIST yet.
     private var liveIDs: Set<String> = []
+    /// Live streams served from memory (see `LiveBuffer`).
+    private var buffers: [String: LiveBuffer] = [:]
 
     init(store: RecordingStore) {
         self.store = store
@@ -39,6 +41,16 @@ final class RecordingServer: @unchecked Sendable {
     func playlistURL(for id: String) async throws -> URL {
         let port = try await ensureListening()
         return URL(string: "http://127.0.0.1:\(port.rawValue)/\(token)/\(id)/index.m3u8")!
+    }
+
+    /// Serves a live buffer at the returned URL until `remove`.
+    func add(_ buffer: LiveBuffer) async throws -> URL {
+        queue.async { self.buffers[buffer.id] = buffer }
+        return try await playlistURL(for: buffer.id)
+    }
+
+    func remove(_ buffer: LiveBuffer) {
+        queue.async { self.buffers[buffer.id] = nil }
     }
 
     private func ensureListening() async throws -> NWEndpoint.Port {
@@ -121,7 +133,10 @@ final class RecordingServer: @unchecked Sendable {
 
         let folder = store.folder(parts[1])
         let body: Data
-        if parts[2] == "index.m3u8" {
+        if let buffer = buffers[parts[1]] {
+            guard let data = buffer.body(for: parts[2]) else { return send(status: 404, on: connection) }
+            body = data
+        } else if parts[2] == "index.m3u8" {
             body = Data(folder.playlist(ended: !liveIDs.contains(parts[1])).utf8)
         } else if let data = try? Data(contentsOf: folder.url.appendingPathComponent(parts[2]), options: .mappedIfSafe) {
             body = data
