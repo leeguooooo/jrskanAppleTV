@@ -172,7 +172,7 @@ enum DesktopDanmakuWindow {
         unsafeBitCast(method_getImplementation(method), to: SetFrame.self)(window, selector, frame, true)
     }
 
-    private static func appKitWindows() -> [NSObject] {
+    static func appKitWindows() -> [NSObject] {
         guard let type = NSClassFromString("NSApplication") as? NSObject.Type,
               let app = type.value(forKey: "sharedApplication") as? NSObject else { return [] }
         return app.value(forKey: "windows") as? [NSObject] ?? []

@@ -162,6 +162,12 @@ private struct PictureCommands: Commands {
             Toggle("摄像头防窥", isOn: privacy.binding)
             Toggle("仅本人可见", isOn: privacy.ownerBinding)
             Button(privacy.hasTemplate ? "重新录入面容" : "录入面容并开启") { privacy.beginEnrollment() }
+            if privacy.passing {
+                Button("取消放行，重新警惕所有人") { privacy.stopLettingThrough() }
+            } else {
+                Button("放行旁边这位（他转头看过来还会遮）") { privacy.letThrough() }
+                    .disabled(!privacy.canPass)
+            }
             if let issue = privacy.issue { Text(issue) }
             if privacy.enabled && [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
                 Text("请在系统设置中允许摄像头访问后重新开启")

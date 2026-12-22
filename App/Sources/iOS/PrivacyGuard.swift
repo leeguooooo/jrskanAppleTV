@@ -11,7 +11,7 @@ import Vision
 /// the owner alone asks to resume.
 struct PrivacyGate {
     /// What one camera frame says about who can see the screen.
-    enum Sighting: Equatable { case viewer, nobody, others, stranger, unknown }
+    enum Sighting: Equatable { case viewer, nobody, others, stranger, unknown, excused }
 
     static func sighting(_ sample: CameraSample, ownerOnly: Bool, template: OwnerTemplate?) -> Sighting {
         switch sample.count {
@@ -46,7 +46,7 @@ struct PrivacyGate {
         case .others, .stranger:
             streak += 1
             if streak >= Self.framesToCover(sighting) { covered = true }
-        case .viewer, .nobody: streak = 0
+        case .viewer, .nobody, .excused: streak = 0
         case .unknown: break
         }
         latest = sighting
@@ -98,6 +98,12 @@ final class PrivacyGuard: ObservableObject {
     var needsIntroduction: Bool { preference.choice == nil }
     @Published private(set) var enabled = false
     private var gate = PrivacyGate()
+    private var pass = PrivacyPass()
+    /// A neighbour is let through / one was seen who could be.
+    @Published private(set) var passing = false
+    @Published private(set) var canPass = false
+    private var ownCamera = false
+    private var offer: UIWindow?
     private var camera: FaceCamera?
     private var monitor: Task<Void, Never>?
     private var covers: [String: UIWindow] = [:]
@@ -231,6 +237,8 @@ final class PrivacyGuard: ObservableObject {
         let id = generation
         enabled = value
         gate = PrivacyGate()
+        pass.clear()
+        updatePass()
         updatePlayback()
         refreshWindows()
         monitor?.cancel()
@@ -267,6 +275,7 @@ final class PrivacyGuard: ObservableObject {
                     enrollment.reset()
                 }
                 refreshWindows()
+                updatePass()
                 updateAudio()
                 try? await Task.sleep(for: .milliseconds(250))
             }
@@ -282,7 +291,14 @@ final class PrivacyGuard: ObservableObject {
             collect(sample, at: time)
             return
         }
-        let sighting = PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template)
+        var sighting = PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template)
+        ownCamera = sample.ownCamera
+        if sighting == .others { pass.note(sample.faces, at: time) }
+        if pass.allowed != nil {
+            let excused = pass.excuses(sample.faces, bodies: sample.bodies, at: time)
+            if excused, sighting == .others { sighting = .excused }
+            if pass.allowed == nil { updatePass() }
+        }
         gate.observe(sighting, at: time)
         if sample.jpeg != nil {
             let scores = sample.vector.flatMap { vector in template.map { $0.scores(vector) } }
@@ -301,12 +317,86 @@ final class PrivacyGuard: ObservableObject {
         camera?.keepPictures(PrivacyReview.shared.enabled && !enrolling)
     }
 
-    fileprivate func resume() {
+    fileprivate func resume(in scene: UIWindowScene? = nil) {
         guard enabled, !enrolling else { return }
         gate.resume()
         refreshWindows()
         updateAudio()
+        updatePass()
+        if canPass, !passing, let scene { showOffer(in: scene) }
     }
+
+    /// 仅本人可见 asks for the owner alone, so nobody is let through there.
+    private var passAllowed: Bool {
+        enabled && !enrolling && !ownerOnly && ownCamera && BuiltInScreen.hasAllWindows
+    }
+
+    private func updatePass() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let possible = pass.allowed != nil || pass.canAllow(at: now)
+        let allowed = possible && passAllowed
+        if possible, !allowed { pass.clear() }
+        let active = pass.allowed != nil
+        if passing != active { passing = active; camera?.trackBodies(active) }
+        let offered = allowed && !active
+        if canPass != offered { canPass = offered }
+        if !offered { hideOffer() }
+    }
+
+    /// From the prompt or the 画面 menu; the menu also works while covered, for
+    /// a neighbour whose face stays in view.
+    func letThrough() {
+        updatePass()
+        guard canPass else { return }
+        pass.allow(at: ProcessInfo.processInfo.systemUptime)
+        updatePass()
+        if gate.covered { resume() }
+    }
+
+    func stopLettingThrough() {
+        pass.clear()
+        updatePass()
+    }
+
+    private func hideOffer() {
+        offer?.isHidden = true
+        offer = nil
+    }
+
+    private func showOffer(in scene: UIWindowScene) {
+        hideOffer()
+        // Only as big as the prompt, so clicks beside it reach the app.
+        let bounds = scene.coordinateSpace.bounds, size = CGSize(width: 290, height: 52)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: bounds.maxX - size.width - 20, y: bounds.maxY - size.height - 20,
+                              width: size.width, height: size.height)
+        window.autoresizingMask = [.flexibleLeftMargin, .flexibleTopMargin]
+        window.windowLevel = .alert + 5
+        window.overrideUserInterfaceStyle = .dark
+        window.layer.cornerRadius = 12
+        window.clipsToBounds = true
+        window.rootViewController = UIHostingController(rootView: PrivacyPassOffer(
+            allow: { [weak self] in self?.letThrough() }, dismiss: { [weak self] in self?.hideOffer() }).tint(Palette.accent))
+        window.isHidden = false
+        offer = window
+        Task { [weak self, weak window] in
+            try? await Task.sleep(for: .seconds(8))
+            if let self, let window, self.offer === window { self.hideOffer() }
+        }
+    }
+
+    #if DEBUG
+    /// `-privacy-offer`: the prompt alone, to look at.
+    func showDemoOffer() {
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+            showOffer(in: scene)
+            NSLog("privacy-offer: scene %@ frame %@ built-in %d", NSCoder.string(for: scene.coordinateSpace.bounds),
+                  NSCoder.string(for: offer?.frame ?? .zero), BuiltInScreen.hasAllWindows ? 1 : 0)
+        }
+    }
+    #endif
 
     /// The cover is up: someone else was seen, or the owner is enrolling.
     private var shielded: Bool { enabled && (gate.covered || enrolling) }
@@ -323,13 +413,14 @@ final class PrivacyGuard: ObservableObject {
             scene.windows.forEach { $0.isHidden = shielded }
         }
         guard shielded else { return }
+        hideOffer()
         for scene in scenes {
             let id = scene.session.persistentIdentifier
             guard covers[id] == nil, !DesktopDanmaku.shared.sceneIDs.contains(id) else { continue }
             let window = UIWindow(windowScene: scene)
             window.windowLevel = .alert + 10
             window.overrideUserInterfaceStyle = .dark
-            let host = UIHostingController(rootView: PrivacyCover(privacy: self))
+            let host = UIHostingController(rootView: PrivacyCover(privacy: self, scene: scene))
             host.view.backgroundColor = UIColor(TerminalStyle.background)
             window.rootViewController = host
             covers[id] = window
@@ -364,6 +455,7 @@ final class PrivacyGuard: ObservableObject {
 /// One click anywhere brings the match back.
 private struct PrivacyCover: View {
     @ObservedObject var privacy: PrivacyGuard
+    weak var scene: UIWindowScene?
 
     var body: some View {
         if privacy.enrolling {
@@ -384,7 +476,7 @@ private struct PrivacyCover: View {
                 .overlay {
                     Color.clear
                         .contentShape(Rectangle())
-                        .onTapGesture { privacy.resume() }
+                        .onTapGesture { privacy.resume(in: scene) }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityLabel("恢复画面")
                 }
@@ -423,8 +515,12 @@ struct CameraSample {
     let count: Int
     var vector: [Float]?
     var pose: OwnerPose?
-    /// Only for 误判记录.
     var faces: [FaceMark] = []
+    /// Upper bodies, looked for only while a neighbour is let through.
+    var bodies: [CGRect] = []
+    /// The Mac's own camera, not a phone or one on another screen.
+    var ownCamera = false
+    /// Only for 误判记录.
     var jpeg: Data?
 
     func accepted(ownerOnly: Bool, template: OwnerTemplate?) -> Bool {
@@ -445,9 +541,14 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     init(recognize: Bool) { self.recognize = recognize }
     private var lastFrame = 0.0
     private var keepsPictures = false
+    private var ownCamera = false
+    private var tracksBodies = false
+    private var lastBodies = 0.0
     private lazy var pictures = CIContext(options: [.cacheIntermediates: false])
 
     func keepPictures(_ value: Bool) { Self.queue.async { [self] in keepsPictures = value } }
+
+    func trackBodies(_ value: Bool) { Self.queue.async { [self] in tracksBodies = value; lastBodies = 0 } }
 
     /// 15 frames a second: two frames (the cover threshold) take about 0.13 s.
     static let frameInterval = 1.0 / 15
@@ -463,6 +564,7 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
             else { return }
             if session.canSetSessionPreset(.vga640x480) { session.sessionPreset = .vga640x480 }
             session.addInput(input)
+            ownCamera = device.deviceType == .builtInWideAngleCamera
             let output = AVCaptureVideoDataOutput()
             output.alwaysDiscardsLateVideoFrames = true
             output.setSampleBufferDelegate(self, queue: Self.queue)
@@ -504,8 +606,18 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
                 sample = CameraSample(count: request.results == nil ? -1 : FaceMark.counted(marks).count)
             }
         } catch { sample = CameraSample(count: -1) }
+        sample.faces = marks
+        sample.ownCamera = ownCamera
+        if tracksBodies, now - lastBodies >= 0.5 {
+            lastBodies = now
+            let request = VNDetectHumanRectanglesRequest()
+            request.revision = VNDetectHumanRectanglesRequestRevision2
+            request.upperBodyOnly = true
+            // Failing to find a body only lets the pass run out sooner.
+            try? VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
+            sample.bodies = (request.results ?? []).map(\.boundingBox)
+        }
         if keepsPictures {
-            sample.faces = marks
             sample.jpeg = pictures.jpegRepresentation(of: CIImage(cvPixelBuffer: buffer),
                                                       colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
         }

@@ -60,6 +60,7 @@ struct RootScreen: View {
                 PrivacyReview.shared.addDemoEvents()
                 openWindow(id: PrivacyReview.sceneID, value: "review")
             }
+            if CommandLine.arguments.contains("-privacy-offer") { PrivacyGuard.shared.showDemoOffer() }
             guard CommandLine.arguments.contains("-desktop-danmaku") else { return }
             for _ in 0..<60 {
                 if let match = listEnv.matches.first(where: { MatchSchedule.status(for: $0).isLive && CommentFeedModel.hasComments($0) }) {

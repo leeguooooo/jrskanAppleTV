@@ -9,9 +9,13 @@ struct FaceMark: Codable, Equatable {
     /// Vision's normalized box, origin at the lower left.
     let box: CGRect
     let confidence: Float
+    /// Radians from straight at the camera.
+    let yaw: Double?
 
-    init(box: CGRect, confidence: Float) { self.box = box; self.confidence = confidence }
-    init(_ face: VNFaceObservation) { self.init(box: face.boundingBox, confidence: face.confidence) }
+    init(box: CGRect, confidence: Float, yaw: Double? = nil) { self.box = box; self.confidence = confidence; self.yaw = yaw }
+    init(_ face: VNFaceObservation) {
+        self.init(box: face.boundingBox, confidence: face.confidence, yaw: face.yaw?.doubleValue)
+    }
 
     /// The detector can box one bowed or half-hidden head twice (the cap's brim
     /// and the lower face), and is then unsure of both: only two unsure boxes of
@@ -372,7 +376,7 @@ private struct PrivacyEventCard: View {
                                 Rectangle()
                                     .stroke(counted ? Palette.accent : .gray, lineWidth: 2)
                                     .overlay(alignment: .topLeading) {
-                                        Text("\(Int(face.confidence * 100))%").font(.caption2.bold())
+                                        Text("\(Int(face.confidence * 100))%" + (face.yaw.map { String(format: " %.0f°", abs($0) * 180 / .pi) } ?? "")).font(.caption2.bold())
                                             .padding(2).background(.black.opacity(0.6))
                                     }
                                     .frame(width: face.box.width * size.width, height: face.box.height * size.height)
@@ -388,7 +392,7 @@ private struct PrivacyEventCard: View {
     }
 
     private func detail(_ frame: PrivacyEvent.Frame) -> String {
-        let names = ["viewer": "本人/单人", "nobody": "没有人", "others": "有其他人", "stranger": "不是本人", "unknown": "看不清"]
+        let names = ["viewer": "本人/单人", "nobody": "没有人", "others": "有其他人", "excused": "旁边是放行的人", "stranger": "不是本人", "unknown": "看不清"]
         var parts = [String(format: "%+.2f 秒", frame.offset), "判断：" + (names[frame.sighting] ?? frame.sighting)]
         if let scores = frame.scores, !scores.isEmpty {
             parts.append(String(format: "相似度 %.2f，最低 %.2f", scores[scores.count / 2], scores[0]))
