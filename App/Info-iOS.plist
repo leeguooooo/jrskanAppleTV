@@ -34,7 +34,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>防窥模式在本机检测人数。可选录入和比对本人人脸，特征仅存于本机钥匙串，不保存或上传画面。</string>
+	<string>防窥模式在本机检测人数。可选录入和比对本人人脸，特征仅存于本机钥匙串。画面默认不保存；打开误判记录后只存在本机，不上传。</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>VT323-Regular.ttf</string>

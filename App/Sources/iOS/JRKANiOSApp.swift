@@ -53,6 +53,13 @@ struct JRKANiOSApp: App {
                 .tint(Palette.accent)
         }
 
+        WindowGroup("记录", id: PrivacyReview.sceneID, for: String.self) { _ in
+            PrivacyReviewScreen()
+                .onAppear { PrivacyGuard.shared.refreshWindows() }
+                .preferredColorScheme(.dark)
+                .tint(Palette.accent)
+        }
+
         WindowGroup("", id: DesktopDanmaku.sceneID, for: String.self) { $matchID in
             DesktopDanmakuScreen(matchID: matchID)
                 .environmentObject(model)
@@ -132,6 +139,8 @@ struct JRKANiOSApp: App {
 /// whole app and the stream keeps playing.
 private struct PictureCommands: Commands {
     @ObservedObject private var privacy = PrivacyGuard.shared
+    @ObservedObject private var review = PrivacyReview.shared
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(TerminalLook.key) private var terminalLook = true
     @ObservedObject private var danmaku = DesktopDanmaku.shared
     @ObservedObject private var session = PlayerSession.shared
@@ -157,6 +166,10 @@ private struct PictureCommands: Commands {
             if privacy.enabled && [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) {
                 Text("请在系统设置中允许摄像头访问后重新开启")
             }
+            Toggle("记录防窥误判画面（只存本机）", isOn: Binding(get: { review.enabled }, set: { review.setEnabled($0) }))
+            Button("刚才没遮住，记下来") { review.markMissed() }
+                .disabled(!privacy.enabled || !review.enabled)
+            Button("查看防窥记录") { openWindow(id: PrivacyReview.sceneID, value: "review") }
             Divider()
             Button("画面调暗") { PlayerSession.shared.adjustDimming(by: 0.1) }
                 .keyboardShortcut("[", modifiers: .command)

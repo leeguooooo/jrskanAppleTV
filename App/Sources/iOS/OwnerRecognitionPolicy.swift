@@ -38,11 +38,16 @@ public struct OwnerTemplate: Codable, Equatable {
         return zip(a, b).reduce(Float(0)) { $0 + $1.0 * $1.1 }
     }
 
+    /// Similarity to each enrolled vector, lowest first.
+    public func scores(_ vector: [Float]) -> [Float] {
+        vectors.map { Self.similarity($0, vector) }.sorted()
+    }
+
     public func matches(_ vector: [Float]) -> Bool {
         guard isValid else { return false }
         // Deliberately stricter than SFace's LFW example threshold (0.363).
         // This similarity threshold is an operating point, not a calibrated probability.
-        let scores = vectors.map { Self.similarity($0, vector) }.sorted()
+        let scores = scores(vector)
         return scores[scores.count / 2] >= 0.50 && scores[0] >= 0.35
     }
 }

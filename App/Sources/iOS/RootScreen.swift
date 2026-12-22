@@ -56,6 +56,10 @@ struct RootScreen: View {
         #if targetEnvironment(macCatalyst) && DEBUG
         // `-desktop-danmaku`: fly the first live NBA/CBA match's comments.
         .task {
+            if CommandLine.arguments.contains("-privacy-review") {
+                PrivacyReview.shared.addDemoEvents()
+                openWindow(id: PrivacyReview.sceneID, value: "review")
+            }
             guard CommandLine.arguments.contains("-desktop-danmaku") else { return }
             for _ in 0..<60 {
                 if let match = listEnv.matches.first(where: { MatchSchedule.status(for: $0).isLive && CommentFeedModel.hasComments($0) }) {

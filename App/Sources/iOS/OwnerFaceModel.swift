@@ -9,7 +9,11 @@ import Vision
 enum OwnerModelError: Error { case unavailable, invalidOutput }
 
 enum OwnerFaceDetector {
-    static func observations(in buffer: CVPixelBuffer) throws -> [VNFaceObservation] {
+    /// Below this a detection is not counted as a face.
+    static let minimumConfidence: Float = 0.5
+
+    /// `marks` receives every detection, those under the threshold too.
+    static func observations(in buffer: CVPixelBuffer, marks: inout [FaceMark]) throws -> [VNFaceObservation] {
         let handler = VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:])
         // A landmarks request on its own uses the older internal face detector,
         // whose yaw is quantized to 0 / +/- pi/4. Detect explicitly with revision
@@ -17,7 +21,8 @@ enum OwnerFaceDetector {
         let detector = VNDetectFaceRectanglesRequest()
         detector.revision = VNDetectFaceRectanglesRequestRevision3
         try handler.perform([detector])
-        let faces = (detector.results ?? []).filter { $0.confidence >= 0.5 }
+        marks = (detector.results ?? []).map(FaceMark.init)
+        let faces = (detector.results ?? []).filter { $0.confidence >= minimumConfidence }
         guard faces.count == 1 else { return faces }
         let landmarks = VNDetectFaceLandmarksRequest()
         landmarks.revision = VNDetectFaceLandmarksRequestRevision3

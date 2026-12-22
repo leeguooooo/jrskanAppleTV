@@ -690,6 +690,8 @@ private struct TerminalSettings: View {
     @EnvironmentObject private var preferences: Preferences
     @EnvironmentObject private var account: AccountSession
     @ObservedObject private var privacy = PrivacyGuard.shared
+    @ObservedObject private var review = PrivacyReview.shared
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(TerminalLook.key) private var terminalLook = true
     @State private var clearedHistory = false
     private typealias C = TerminalLook
@@ -701,6 +703,8 @@ private struct TerminalSettings: View {
             flag("owner_only", privacy.ownerOnly, "只认你本人的脸") { privacy.selectOwnerMode(!privacy.ownerOnly) }
             action(privacy.hasTemplate ? "re_enroll_face" : "enroll_face", "录入面容") { privacy.beginEnrollment() }
             if privacy.hasTemplate { action("delete_face", "删除面容，改回只数人", C.red) { privacy.deleteOwner() } }
+            flag("log_frames", review.enabled, "记录误判：每次遮挡存下当时画面，只存本机") { review.setEnabled(!review.enabled) }
+            action("review_frames", "查看防窥记录") { openWindow(id: PrivacyReview.sceneID, value: "review") }
             if let issue = privacy.issue { comment(issue, C.yellow) }
 
             section("playback", "播放与刷新")

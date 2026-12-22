@@ -6,6 +6,8 @@ struct SettingsScreen: View {
     @ObservedObject private var recordings = RecordingCenter.shared
     #if targetEnvironment(macCatalyst)
     @ObservedObject private var privacy = PrivacyGuard.shared
+    @ObservedObject private var review = PrivacyReview.shared
+    @Environment(\.openWindow) private var openWindow
     #endif
     @State private var clearedHistory = false
 
@@ -19,9 +21,11 @@ struct SettingsScreen: View {
                 if privacy.hasTemplate {
                     Button("删除面容并改为仅检测人数", role: .destructive) { privacy.deleteOwner() }
                 }
+                Toggle("记录误判画面", isOn: Binding(get: { review.enabled }, set: { review.setEnabled($0) }))
+                Button("查看防窥记录") { openWindow(id: PrivacyReview.sceneID, value: "review") }
                 if let issue = privacy.issue { Text(issue).foregroundStyle(.secondary) }
             } footer: {
-                Text("只在检测到旁边有其他人时遮挡，窗口换成终端画面；你自己转头、离开不会遮挡。点一下画面就恢复，旁边的人还在的话会马上再遮上。本人模式将面容特征保存在本机钥匙串，不保存或上传照片。普通摄像头可能误判，无法防范视频仿冒。遮挡时耳机继续播放，外放静音。开启防窥期间停用画中画和外部播放。")
+                Text("只在检测到旁边有其他人时遮挡，窗口换成终端画面；你自己转头、离开不会遮挡。点一下画面就恢复，旁边的人还在的话会马上再遮上。本人模式将面容特征保存在本机钥匙串，不保存或上传照片。「记录误判画面」默认关闭，打开后每次遮挡会把当时的摄像头画面存在本机，7 天后自动删除，不上传。普通摄像头可能误判，无法防范视频仿冒。遮挡时耳机继续播放，外放静音。开启防窥期间停用画中画和外部播放。")
             }
             .scoreboardRow()
             #endif

@@ -90,7 +90,7 @@ targets:
         CFBundleName: leeguoo sports
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSCameraUsageDescription: 防窥模式在本机检测人数。可选录入和比对本人人脸，特征仅存于本机钥匙串，不保存或上传画面。
+        NSCameraUsageDescription: 防窥模式在本机检测人数。可选录入和比对本人人脸，特征仅存于本机钥匙串。画面默认不保存；打开误判记录后只存在本机，不上传。
         LSRequiresIPhoneOS: true
         # 记分牌风格的字体，见 App/Resources/Fonts/LICENSES.md。
         UIAppFonts:

@@ -86,7 +86,7 @@ struct PrivacyIntroduction: ViewModifier {
                 Button("开启") { PrivacyGuard.shared.setEnabled(true) }
                 Button("暂不开启", role: .cancel) { PrivacyGuard.shared.setEnabled(false) }
             } message: {
-                Text("检测到旁边有其他人时，窗口换成终端画面；你自己转头、离开不会遮挡。不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后点一下画面就恢复，耳机声音照常播放。")
+                Text("检测到旁边有其他人时，窗口换成终端画面；你自己转头、离开不会遮挡。默认不保存画面。可在菜单栏「画面」中录入面容，启用「仅本人可见」。遮挡后点一下画面就恢复，耳机声音照常播放。")
             }
     }
 }
@@ -236,6 +236,7 @@ final class PrivacyGuard: ObservableObject {
         monitor?.cancel()
         camera?.stop()
         camera = nil
+        updateReview()
         guard value else { return }
         monitor = Task {
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
@@ -243,6 +244,7 @@ final class PrivacyGuard: ObservableObject {
             if allowed {
                 let source = FaceCamera(recognize: ownerOnly || enrolling)
                 camera = source
+                updateReview()
                 source.start { sample, time in
                     guard self.generation == id else { return }
                     self.receive(sample, at: time)
@@ -280,11 +282,23 @@ final class PrivacyGuard: ObservableObject {
             collect(sample, at: time)
             return
         }
-        gate.observe(PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template), at: time)
+        let sighting = PrivacyGate.sighting(sample, ownerOnly: ownerOnly, template: template)
+        gate.observe(sighting, at: time)
+        if sample.jpeg != nil {
+            let scores = sample.vector.flatMap { vector in template.map { $0.scores(vector) } }
+            PrivacyReview.shared.add(sample, sighting: sighting, scores: scores, ownerOnly: ownerOnly,
+                                     covers: gate.covered && !previous, at: time)
+        }
         if previous != gate.covered {
             refreshWindows()
             updateAudio()
         }
+    }
+
+    /// Frames are kept for 误判记录 only while it is on, never during enrollment.
+    func updateReview() {
+        if !enabled || enrolling { PrivacyReview.shared.clearFrames() }
+        camera?.keepPictures(PrivacyReview.shared.enabled && !enrolling)
     }
 
     fileprivate func resume() {
@@ -409,6 +423,9 @@ struct CameraSample {
     let count: Int
     var vector: [Float]?
     var pose: OwnerPose?
+    /// Only for 误判记录.
+    var faces: [FaceMark] = []
+    var jpeg: Data?
 
     func accepted(ownerOnly: Bool, template: OwnerTemplate?) -> Bool {
         guard count == 1 else { return false }
@@ -427,6 +444,11 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
     private var model: OwnerFaceModel?
     init(recognize: Bool) { self.recognize = recognize }
     private var lastFrame = 0.0
+    private var keepsPictures = false
+    private lazy var pictures = CIContext(options: [.cacheIntermediates: false])
+
+    func keepPictures(_ value: Bool) { Self.queue.async { [self] in keepsPictures = value } }
+
     /// 15 frames a second: two frames (the cover threshold) take about 0.13 s.
     static let frameInterval = 1.0 / 15
     private var report: (@MainActor (CameraSample, Double) -> Void)?
@@ -463,10 +485,11 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
         guard now - lastFrame >= Self.frameInterval, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
               let report else { return }
         lastFrame = now
-        let sample: CameraSample
+        var sample: CameraSample
+        var marks: [FaceMark] = []
         do {
             if recognize {
-                let faces = try OwnerFaceDetector.observations(in: buffer)
+                let faces = try OwnerFaceDetector.observations(in: buffer, marks: &marks)
                 if faces.count == 1, let model {
                     let features = try model.features(buffer: buffer, face: faces[0])
                     sample = CameraSample(count: 1, vector: features?.vector, pose: features?.pose)
@@ -477,10 +500,18 @@ private final class FaceCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDe
                 let request = VNDetectFaceRectanglesRequest()
                 request.revision = VNDetectFaceRectanglesRequestRevision3
                 try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([request])
-                sample = CameraSample(count: request.results?.filter { $0.confidence >= 0.5 }.count ?? -1)
+                marks = (request.results ?? []).map(FaceMark.init)
+                sample = CameraSample(count: request.results?
+                    .filter { $0.confidence >= OwnerFaceDetector.minimumConfidence }.count ?? -1)
             }
         } catch { sample = CameraSample(count: -1) }
-        DispatchQueue.main.async { report(sample, now) }
+        if keepsPictures {
+            sample.faces = marks
+            sample.jpeg = pictures.jpegRepresentation(of: CIImage(cvPixelBuffer: buffer),
+                                                      colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
+        }
+        let result = sample
+        DispatchQueue.main.async { report(result, now) }
     }
 }
 #endif
