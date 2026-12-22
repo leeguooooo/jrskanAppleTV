@@ -146,6 +146,7 @@
 		E7D93D9F8556B2FDAD19351A /* MultiSportsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E801DCA1C64C4ADCDE644D83 /* MultiSportsTests.swift */; };
 		E8789267A56A19435EEE4525 /* ReplayDisclaimer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76F74CCFA0555C0A354117C /* ReplayDisclaimer.swift */; };
 		EC7EBC116A1F0D114061A764 /* LICENSES.md in Resources */ = {isa = PBXBuildFile; fileRef = D0C73B294039C092C684ACE8 /* LICENSES.md */; };
+		ECD612D7EA3035CFE2AA39B0 /* StatisticsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E06DB8A5F87E660BC081794 /* StatisticsWindow.swift */; };
 		ED27DA7528EBE41E49B4D110 /* HLSPlaylist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC372A9469D23AC35D82938 /* HLSPlaylist.swift */; };
 		EFED4CBC16717D27A04C3C9B /* SportsInsightsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEE5D4CCA7B1CC4A4B17C0E1 /* SportsInsightsViews.swift */; };
 		F10B92C072A5FFF23518B045 /* RecordingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E948B5683E5A996105970426 /* RecordingStore.swift */; };
@@ -245,6 +246,7 @@
 		97594FAB228C1A127418D2E8 /* PlaybackHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackHealth.swift; sourceTree = "<group>"; };
 		9C77CF8B3571CF73BC4B586F /* AccountSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSession.swift; sourceTree = "<group>"; };
 		9DC799BD820D1268CB4FA2C7 /* MatchListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatchListView.swift; sourceTree = "<group>"; };
+		9E06DB8A5F87E660BC081794 /* StatisticsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsWindow.swift; sourceTree = "<group>"; };
 		A0425CB0B64CC7E444C74608 /* JRKANiOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = JRKANiOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A78184D0D479F4FE58EB4DEC /* recording-2.mpegts */ = {isa = PBXFileReference; path = "recording-2.mpegts"; sourceTree = "<group>"; };
 		AB4F20F8411D570343A66636 /* ReplayStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayStore.swift; sourceTree = "<group>"; };
@@ -327,6 +329,7 @@
 				2EEEAA3631E8CB62F93052A1 /* RootScreen.swift */,
 				493E0B013E479B8EF86CE9B1 /* ScoreboardRow.swift */,
 				C253D69C104183CC136B6570 /* SettingsScreen.swift */,
+				9E06DB8A5F87E660BC081794 /* StatisticsWindow.swift */,
 				3EB2B6D5D0EE44D53CA71790 /* TerminalHomeScreen.swift */,
 				5EC0EE40097AF2B9448CB59D /* TouchDesign.swift */,
 				09A18FB18C33A913FFA7E500 /* TouchPlayerScreen.swift */,
@@ -817,6 +820,7 @@
 				F730894A27E9A40302916E13 /* ScoreboardRow.swift in Sources */,
 				08349E7A2C724CDB7011195A /* SettingsScreen.swift in Sources */,
 				EFED4CBC16717D27A04C3C9B /* SportsInsightsViews.swift in Sources */,
+				ECD612D7EA3035CFE2AA39B0 /* StatisticsWindow.swift in Sources */,
 				9E519C204229261351A60C8B /* StreamResolver.swift in Sources */,
 				8A32FF6B2EFBFE2E5E54B671 /* TSRemuxer.swift in Sources */,
 				00CC000A595F1509DAB4BE26 /* TencentSports.swift in Sources */,

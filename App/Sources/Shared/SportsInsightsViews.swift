@@ -482,6 +482,8 @@ private struct FocusRow: ViewModifier {
 /// The score on one line, for the head of a panel beside the picture.
 struct SportsScoreLine: View {
     @ObservedObject var model: MatchInsightsModel
+    /// Shown while there are no statistics.
+    var title = "比赛数据"
     #if os(tvOS)
     private let crest: CGFloat = 48, digits: CGFloat = 48
     #else
@@ -507,7 +509,9 @@ struct SportsScoreLine: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Palette.primaryText)
         } else {
-            Text("比赛数据").font(BrandFont.heading(19, relativeTo: .headline))
+            // The heading face only has the characters of fixed titles.
+            Text(title).font(title == "比赛数据" ? BrandFont.heading(19, relativeTo: .headline) : .headline)
+                .lineLimit(1)
                 .foregroundStyle(Palette.primaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

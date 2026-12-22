@@ -45,6 +45,14 @@ struct JRKANiOSApp: App {
                 .tint(Palette.accent)
         }
 
+        WindowGroup("数据", id: StatisticsWindow.sceneID, for: String.self) { $matchID in
+            StatisticsWindowScreen(matchID: matchID)
+                .onAppear { PrivacyGuard.shared.refreshWindows() }
+                .environmentObject(model)
+                .preferredColorScheme(.dark)
+                .tint(Palette.accent)
+        }
+
         WindowGroup("", id: DesktopDanmaku.sceneID, for: String.self) { $matchID in
             DesktopDanmakuScreen(matchID: matchID)
                 .environmentObject(model)
@@ -80,6 +88,7 @@ struct JRKANiOSApp: App {
                 .modifier(PrivacyIntroduction())
                 // No app name across the top of the window on a work screen.
                 .background(WindowProbe {
+                    guard MainWindow.keep($0) else { return }
                     $0.titlebar?.titleVisibility = .hidden
                     PrivacyGuard.shared.refreshWindows()
                 })
@@ -171,6 +180,24 @@ private struct PictureCommands: Commands {
             Button("遮住 / 显示画面（声音继续）") { PlayerSession.shared.isCovered.toggle() }
                 .keyboardShortcut("\\", modifiers: .command)
         }
+    }
+}
+#endif
+
+#if targetEnvironment(macCatalyst)
+/// The system can restore several main windows after a forced quit. They share
+/// the one player and each closes the other's stream, so only the first stays.
+@MainActor
+enum MainWindow {
+    private static weak var scene: UIWindowScene?
+
+    static func keep(_ candidate: UIWindowScene) -> Bool {
+        if let scene, scene !== candidate, scene.activationState != .unattached {
+            UIApplication.shared.requestSceneSessionDestruction(candidate.session, options: nil)
+            return false
+        }
+        scene = candidate
+        return true
     }
 }
 #endif

@@ -40,7 +40,7 @@ struct TouchPlayerScreen: View {
     @State private var isTall = false
     @AppStorage(PlayerStatusCorner.key) private var showsClock = true
     @ObservedObject private var recordings = RecordingCenter.shared
-    #if targetEnvironment(macCatalyst) && DEBUG
+    #if targetEnvironment(macCatalyst)
     @Environment(\.openWindow) private var openWindow
     #endif
     var body: some View {
@@ -127,7 +127,13 @@ struct TouchPlayerScreen: View {
             if args.contains("-player-fullscreen") || args.contains("-stats-panel") {
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
                 if args.contains("-player-fullscreen") { Orientation.enterFullScreen() }
-                if args.contains("-stats-panel") { showsStatistics = true }
+                if args.contains("-stats-panel") {
+                    #if targetEnvironment(macCatalyst)
+                    StatisticsWindow.open(model, with: openWindow)
+                    #else
+                    showsStatistics = true
+                    #endif
+                }
             }
             guard let index = args.firstIndex(of: "-close-player"), index + 1 < args.count,
                   let seconds = Double(args[index + 1]) else { return }
@@ -472,10 +478,16 @@ struct TouchPlayerScreen: View {
             }
             // The everyday controls stay out, each with a word; the rest is in 更多.
             if !isUpright {
+                #if targetEnvironment(macCatalyst)
+                Button { StatisticsWindow.open(model, with: openWindow) } label: {
+                    Label("数据", systemImage: "chart.bar.xaxis").textChip()
+                }
+                .help("在单独的窗口里看比分和技术统计")
+                #else
                 Button { withAnimation(.snappy) { showsStatistics.toggle() } } label: {
                     Label("数据", systemImage: "chart.bar.xaxis").textChip(on: showsStatistics)
                 }
-                .help("右侧展开比分和技术统计")
+                #endif
                 Button { session.fillsScreen.toggle() } label: {
                     Label("铺满", systemImage: "crop").textChip(on: session.fillsScreen)
                 }
