@@ -14,6 +14,7 @@ struct MatchDetailView: View {
     @State private var openingPlayback = true
     @State private var didOpenMatch = false
     @FocusState private var focusedChannelID: String?
+    @FocusState private var playFocused: Bool
 
     @Environment(\.dismiss) private var dismiss
 
@@ -40,9 +41,6 @@ struct MatchDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 40) {
                     hero
-                    Button { showsStatistics = true } label: {
-                        Label("比赛数据与技术统计", systemImage: "chart.bar.xaxis")
-                    }.disabled(openingPlayback)
                     if openingPlayback {
                         HStack(spacing: 16) {
                             ProgressView()
@@ -51,11 +49,19 @@ struct MatchDetailView: View {
                     } else {
                         if let error = model.errorMessage { Text(error).foregroundStyle(Palette.live) }
                         Button { Task { await model.startSuggestedPlayback() } } label: {
-                            Label(model.resolvedChannels.isEmpty ? "本场暂无直播线路" : "播放比赛", systemImage: "play.fill")
-                        }.disabled(model.resolvingIndex != nil || model.resolvedChannels.isEmpty)
-                        Button { showsChannels.toggle() } label: { Label("手动切换线路", systemImage: "list.bullet") }
-                        if showsChannels { channelSection }
+                            Label(model.resolvedChannels.isEmpty ? "本场暂无直播线路" : isWatchable ? "播放比赛"
+                                  : status == .finished ? "比赛已结束，仍试试直播线路" : "还没开赛，先试试线路", systemImage: "play.fill")
+                        }
+                        .disabled(model.resolvingIndex != nil || model.resolvedChannels.isEmpty)
+                        .focused($playFocused)
                     }
+                    HStack(spacing: 24) {
+                        Button { showsStatistics = true } label: {
+                            Label("比赛数据", systemImage: "chart.bar.xaxis")
+                        }
+                        Button { showsChannels.toggle() } label: { Label("手动切换线路", systemImage: "list.bullet") }
+                    }.disabled(openingPlayback)
+                    if showsChannels, !openingPlayback { channelSection }
                     MatchReplayRows(match: match)
                 }
                 .padding(.horizontal, Metrics.gutter)
@@ -69,6 +75,9 @@ struct MatchDetailView: View {
         // of going back one level. Pop explicitly.
         .onExitCommand { dismiss() }
         .onReceive(minuteTick) { now = $0 }
+        // Ready, or back from the player: the remote rests on 播放.
+        .onChange(of: openingPlayback) { _, opening in if !opening, model.playback == nil { focusPlay() } }
+        .onChange(of: model.playback == nil) { _, stopped in if stopped { focusPlay() } }
         .modifier(SportsInsightsLifecycle(model: model.insights, match: match, channels: model.resolvedChannels))
         .task(id: match.id) {
             guard !didOpenMatch else { openingPlayback = false; return }
@@ -76,7 +85,7 @@ struct MatchDetailView: View {
             await model.loadChannels()
             guard !Task.isCancelled else { return }
             didOpenMatch = true
-            if autoplay { await model.startSuggestedPlayback() }
+            if autoplay, isWatchable { await model.startSuggestedPlayback() }
             openingPlayback = false
         }
         .background(
@@ -99,6 +108,23 @@ struct MatchDetailView: View {
         MatchSchedule.status(for: match, now: now)
     }
 
+    /// On now, or close enough that the channels are already up. A finished
+    /// game or one hours away opens its page instead of a dead stream.
+    private var isWatchable: Bool {
+        switch status {
+        case .finished: return false
+        case .upcoming(let minutes): return minutes <= 30
+        case .live, .scheduled, .interrupted, .unknown: return true
+        }
+    }
+
+    private func focusPlay() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            playFocused = true
+        }
+    }
+
     // MARK: - Hero
 
     private var hero: some View {
@@ -119,16 +145,18 @@ struct MatchDetailView: View {
                 teamBlock(name: match.homeTeam, logo: match.homeLogoURL)
 
                 kickoffColumn
-                    .frame(width: 240)
+                    .frame(width: 380)
 
                 teamBlock(name: match.awayTeam, logo: match.awayLogoURL)
             }
             .frame(maxWidth: .infinity)
             MatchStatisticsView(match: match)
-            if match.providerState != nil {
-                ScoreFreshnessLine(now: now)
-            } else {
-                Text("本场实时数据暂不可用").font(.caption).foregroundStyle(Palette.secondaryText)
+            if status.isLive {
+                if match.providerState != nil {
+                    ScoreFreshnessLine(now: now)
+                } else {
+                    Text("本场实时数据暂不可用").font(.caption).foregroundStyle(Palette.secondaryText)
+                }
             }
         }
     }
@@ -136,10 +164,7 @@ struct MatchDetailView: View {
     private var kickoffColumn: some View {
         let shown = MatchSchedule.displayTime(for: match.time, now: now)
         return VStack(spacing: 10) {
-            Text(match.scoreText ?? "VS")
-                .font(BrandFont.score(96))
-                .foregroundStyle(match.scoreText == nil ? Palette.tertiaryText : Palette.accent)
-                .shadow(color: Palette.accent.opacity(match.scoreText == nil ? 0 : 0.45), radius: 14)
+            HeroScore(match: match, insights: model.insights)
 
             Text(shown.day.isEmpty ? shown.clock : "\(shown.day) \(shown.clock)")
                 .font(.title3.monospacedDigit().weight(.medium))
@@ -261,6 +286,26 @@ struct MatchDetailView: View {
             try? await Task.sleep(nanoseconds: 150_000_000)
             focusedChannelID = target.id
         }
+    }
+}
+
+/// The score feed drops a game soon after it ends; the statistics still have
+/// the final score.
+private struct HeroScore: View {
+    let match: LiveMatch
+    @ObservedObject var insights: MatchInsightsModel
+
+    var body: some View {
+        let final = insights.snapshot.map(\.score).flatMap { score in
+            score.contains { ("1"..."9").contains($0) } ? score.replacingOccurrences(of: ":", with: "-") : nil
+        }
+        let score = match.scoreText ?? final
+        Text(score ?? "VS")
+            .font(BrandFont.score(96))
+            .foregroundStyle(score == nil ? Palette.tertiaryText : Palette.accent)
+            .shadow(color: Palette.accent.opacity(score == nil ? 0 : 0.45), radius: 14)
+            .lineLimit(1)
+            .fixedSize()
     }
 }
 

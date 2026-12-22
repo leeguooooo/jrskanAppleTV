@@ -349,7 +349,7 @@ struct MetaPill: View {
             if let systemImage {
                 Image(systemName: systemImage)
             }
-            Text(text)
+            Text(text).lineLimit(1).minimumScaleFactor(0.8)
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(tint)

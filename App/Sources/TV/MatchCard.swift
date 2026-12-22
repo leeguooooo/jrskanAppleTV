@@ -54,8 +54,6 @@ struct MatchCard: View {
     /// the list reads as ragged.
     private var fixture: some View {
         HStack(spacing: 18) {
-            TeamCrest(url: match.homeLogoURL, teamName: match.homeTeam)
-
             Text(match.homeTeam)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(Palette.primaryText)
@@ -63,12 +61,17 @@ struct MatchCard: View {
                 .minimumScaleFactor(0.55)
                 .frame(width: 270, alignment: .trailing)
 
+            // Crests flank the score, next to the names they belong to.
+            TeamCrest(url: match.homeLogoURL, teamName: match.homeTeam)
+
             Text(match.scoreText ?? "VS")
                 .font(BrandFont.score(54))
                 .foregroundStyle(match.scoreText == nil ? Palette.tertiaryText : Palette.accent)
                 .shadow(color: Palette.accent.opacity(match.scoreText == nil ? 0 : 0.4), radius: 8)
                 .fixedSize()
-                .frame(width: 120)
+                .frame(width: 190)
+
+            TeamCrest(url: match.awayLogoURL, teamName: match.awayTeam)
 
             Text(match.awayTeam)
                 .font(.title3.weight(.semibold))
@@ -76,8 +79,6 @@ struct MatchCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
                 .frame(width: 270, alignment: .leading)
-
-            TeamCrest(url: match.awayLogoURL, teamName: match.awayTeam)
         }
     }
 
@@ -217,6 +218,16 @@ struct CategoryBar: View {
     let counts: [SportFilter: Int]
 
     var body: some View {
+        // A wider row than the screen pushes the whole page out with it: with
+        // every category present, the counts go first.
+        ViewThatFits(in: .horizontal) {
+            row(showsCounts: true)
+            row(showsCounts: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(showsCounts: Bool) -> some View {
         HStack(spacing: 16) {
             ForEach(filters) { filter in
                 Button {
@@ -225,14 +236,13 @@ struct CategoryBar: View {
                     CategoryChip(
                         title: filter.rawValue,
                         systemImage: filter.systemImage,
-                        count: counts[filter] ?? 0,
+                        count: showsCounts ? counts[filter] ?? 0 : nil,
                         isSelected: selection == filter
                     )
                 }
                 .buttonStyle(BareButtonStyle())
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -243,7 +253,7 @@ struct CategoryBar: View {
 private struct CategoryChip: View {
     let title: String
     let systemImage: String?
-    let count: Int
+    let count: Int?
     let isSelected: Bool
     @Environment(\.isFocused) private var isFocused
 
@@ -254,16 +264,22 @@ private struct CategoryChip: View {
                     .font(.callout.weight(.semibold))
             }
             Text(title)
-                .font(.title3.weight(.semibold))
-            Text("\(count)")
-                .font(.caption.monospacedDigit().weight(.bold))
-                .foregroundStyle(countForeground)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .background(countBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
+            if let count {
+                Text("\(count)")
+                    .font(.caption.monospacedDigit().weight(.bold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .foregroundStyle(countForeground)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3)
+                    .background(countBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
         }
-        .padding(.horizontal, 26)
-        .padding(.vertical, 15)
+        .padding(.horizontal, 22)
+        .frame(height: 62)
         .foregroundStyle(titleForeground)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(border, lineWidth: isSelected ? 2 : 1))

@@ -74,7 +74,8 @@ struct PlayerPresenter: UIViewControllerRepresentable {
         }
 
         let toggle = UIAction(title: insights.danmakuEnabled ? "关闭弹幕" : "开启弹幕",
-                              image: UIImage(systemName: "captions.bubble")) { _ in
+                              // Not a captions bubble: that is the system's own subtitles button.
+                              image: UIImage(systemName: insights.danmakuEnabled ? "text.bubble.fill" : "text.bubble")) { _ in
             insights.danmakuEnabled.toggle()
         }
         let stats = UIAction(title: "比赛数据", image: UIImage(systemName: "chart.bar.xaxis")) { _ in
@@ -82,7 +83,10 @@ struct PlayerPresenter: UIViewControllerRepresentable {
             statsPresenter?()
         }
         var items: [UIMenuElement] = channels.count > 1
-            ? [UIMenu(title: isReplay ? "选择视频" : "切换线路", options: .displayInline, children: actions)] : []
+            // A menu needs an image to get a button in the transport bar.
+            ? [UIMenu(title: isReplay ? "选择视频" : "切换线路",
+                      image: UIImage(systemName: isReplay ? "list.and.film" : "antenna.radiowaves.left.and.right"),
+                      options: .singleSelection, children: actions)] : []
         if insights.mid != nil && !isReplay { items.append(toggle) }
         items.append(stats)
         return items
@@ -130,10 +134,33 @@ struct PlayerPresenter: UIViewControllerRepresentable {
         var insights: MatchInsightsModel?
         private var commentsHost: UIHostingController<UIKitHostedScene<SportsDanmakuOverlay>>?
 
+        /// The statistics sit beside the picture, which shrinks to make room
+        /// and keeps playing. A sheet over the player hid the match, and the
+        /// watchdog, seeing no picture, reconnected the stream behind it.
         func presentStatistics() {
             guard let insights, let controller, controller.presentedViewController == nil else { return }
-            let panel = UIHostingController(rootView: UIKitHostedScene { SportsStatsSheet(model: insights) })
+            let panel = UIHostingController(rootView: UIKitHostedScene {
+                StatisticsSidePanel(model: insights) { [weak self] in self?.dismissStatistics() }
+            })
+            panel.view.backgroundColor = .clear
+            panel.modalPresentationStyle = .overFullScreen
+            panel.modalTransitionStyle = .crossDissolve
             controller.present(panel, animated: true)
+            controller.view.superview?.backgroundColor = .black
+            // The click that brought up the transport bar also paused the match.
+            if onFinished == nil { controller.player?.play() }
+            let bounds = controller.view.bounds
+            let scale = (bounds.width - StatisticsSidePanel.width) / bounds.width
+            UIView.animate(withDuration: 0.3) {
+                controller.view.transform = CGAffineTransform(translationX: -StatisticsSidePanel.width / 2, y: 0)
+                    .scaledBy(x: scale, y: scale)
+            }
+        }
+
+        private func dismissStatistics() {
+            guard let controller else { return }
+            controller.presentedViewController?.dismiss(animated: true)
+            UIView.animate(withDuration: 0.3) { controller.view.transform = .identity }
         }
 
         private weak var controller: AVPlayerViewController?
@@ -261,7 +288,9 @@ struct PlayerPresenter: UIViewControllerRepresentable {
                     let event = health.sample(now: ProcessInfo.processInfo.systemUptime,
                         mediaTime: player.currentTime().seconds, playing: player.timeControlStatus == .playing,
                         paused: player.timeControlStatus == .paused && player.currentItem?.status != .unknown,
-                        ready: self.controller?.isReadyForDisplay == true,
+                        // Behind another screen no frames are drawn, which is not a stall.
+                        ready: self.controller?.isReadyForDisplay == true
+                            || self.controller?.presentedViewController != nil,
                         itemFailed: player.currentItem?.status == .failed,
                         buffered: player.currentItem?.loadedTimeRanges.last.map { CMTimeRangeGetEnd($0.timeRangeValue).seconds })
                     switch event {
@@ -294,5 +323,32 @@ struct PlayerPresenter: UIViewControllerRepresentable {
             commentsHost = nil
             onDismiss()
         }
+    }
+}
+
+/// 比赛数据 on the right of the shrunken picture. Menu closes it.
+private struct StatisticsSidePanel: View {
+    static let width: CGFloat = 720
+    @ObservedObject var model: MatchInsightsModel
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear
+            VStack(spacing: 24) {
+                SportsScoreLine(model: model)
+                ScrollView {
+                    SportsStatsContent(model: model, showsScoreboard: false).padding(.bottom, 40)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .padding(.top, 48)
+            .padding(.leading, 28)
+            .padding(.trailing, 40)
+            .frame(width: Self.width)
+            .background(Palette.backgroundBottom)
+        }
+        .ignoresSafeArea()
+        .onExitCommand(perform: close)
     }
 }

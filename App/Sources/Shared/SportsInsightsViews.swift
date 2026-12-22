@@ -33,13 +33,19 @@ private enum SportsDataStyle {
     static let line = Palette.hairline
     #if os(tvOS)
     static let rowHeight: CGFloat = 50
-    static let playerWidth: CGFloat = 190
-    static let cellWidth: CGFloat = 74
+    static let playerWidth: CGFloat = 196
+    static let cellWidth: CGFloat = 63
+    static let teamWidth: CGFloat = 130
+    static let valueSize: CGFloat = 26
+    static let tableSize: CGFloat = 22
     static let gap: CGFloat = 28
     #else
     static let rowHeight: CGFloat = 38
     static let playerWidth: CGFloat = 108
     static let cellWidth: CGFloat = 50
+    static let teamWidth: CGFloat = 80
+    static let valueSize: CGFloat = 15
+    static let tableSize: CGFloat = 14
     static let gap: CGFloat = 18
     #endif
 }
@@ -136,7 +142,7 @@ struct SportsStatsContent: View {
                     .contentShape(Rectangle())
                 }
                 #if os(tvOS)
-                .buttonStyle(.bordered)
+                .buttonStyle(PanelTabStyle())
                 #else
                 .buttonStyle(.plain)
                 #endif
@@ -229,7 +235,7 @@ struct SportsStatsContent: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionTitle("分节得分")
             GeometryReader { geometry in
-                let width = max(34, (geometry.size.width - 80) / CGFloat(max(1, table.headers.count - 1)))
+                let width = max(34, (geometry.size.width - SportsDataStyle.teamWidth) / CGFloat(max(1, table.headers.count - 1)))
                 ScrollView(.horizontal) {
                     VStack(spacing: 0) {
                         periodRow(table.headers, cellWidth: width, header: true)
@@ -265,7 +271,7 @@ struct SportsStatsContent: View {
             ForEach(Array(row.enumerated()), id: \.offset) { index, value in
                 Text(value).fontWeight(header || index == row.count - 1 ? .semibold : .regular)
                     .foregroundStyle(header ? Palette.secondaryText : Palette.primaryText)
-                    .frame(width: index == 0 ? 80 : cellWidth, height: SportsDataStyle.rowHeight,
+                    .frame(width: index == 0 ? SportsDataStyle.teamWidth : cellWidth, height: SportsDataStyle.rowHeight,
                            alignment: index == 0 ? .leading : .center)
                     .background(index == row.count - 1 ? Palette.accent.opacity(0.08) : .clear)
             }
@@ -285,11 +291,11 @@ struct SportsStatsContent: View {
             ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
                 VStack(spacing: 5) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(row[safe: 1] ?? "—").font(BrandFont.numeric(15, relativeTo: .subheadline)).foregroundStyle(Palette.primaryText)
+                        Text(row[safe: 1] ?? "—").font(BrandFont.numeric(SportsDataStyle.valueSize, relativeTo: .subheadline)).foregroundStyle(Palette.primaryText)
                         Spacer(minLength: 4)
                         Text(row[safe: 0] ?? "").font(.caption).foregroundStyle(Palette.secondaryText)
                         Spacer(minLength: 4)
-                        Text(row[safe: 2] ?? "—").font(BrandFont.numeric(15, relativeTo: .subheadline)).foregroundStyle(Palette.primaryText)
+                        Text(row[safe: 2] ?? "—").font(BrandFont.numeric(SportsDataStyle.valueSize, relativeTo: .subheadline)).foregroundStyle(Palette.primaryText)
                     }
                     .font(.subheadline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
                     if let metric = SportsStatComparison(row: row) {
@@ -327,7 +333,7 @@ struct SportsStatsContent: View {
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(selectedTeam == index ? Palette.accent : .clear))
                     }
                     #if os(tvOS)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(PanelTabStyle())
                     #else
                     .buttonStyle(.plain)
                     #endif
@@ -372,7 +378,7 @@ struct SportsStatsContent: View {
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .clipped()
         }
-        .font(BrandFont.numeric(14, relativeTo: .subheadline))
+        .font(BrandFont.numeric(SportsDataStyle.tableSize, relativeTo: .subheadline))
         .background(Palette.card)
     }
 
@@ -391,7 +397,7 @@ struct SportsStatsContent: View {
                 .modifier(FocusRow())
             }
         }
-        .font(BrandFont.numeric(14, relativeTo: .subheadline))
+        .font(BrandFont.numeric(SportsDataStyle.tableSize, relativeTo: .subheadline))
         #else
         HStack(alignment: .top, spacing: 0) {
             VStack(spacing: 0) {
@@ -415,7 +421,7 @@ struct SportsStatsContent: View {
             }
             .scrollIndicators(.hidden)
         }
-        .font(BrandFont.numeric(14, relativeTo: .subheadline))
+        .font(BrandFont.numeric(SportsDataStyle.tableSize, relativeTo: .subheadline))
         #endif
     }
 
@@ -445,6 +451,22 @@ struct SportsStatsContent: View {
 }
 
 #if os(tvOS)
+/// The system's focused look is a white plate, unreadable under this panel's
+/// light text; use the app's own amber.
+private struct PanelTabStyle: ButtonStyle {
+    private struct Plate: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var isFocused
+        var body: some View {
+            configuration.label
+                .padding(.vertical, 8)
+                .background(isFocused ? Palette.accent.opacity(0.28) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(isFocused ? Palette.accent : .clear, lineWidth: 3))
+        }
+    }
+    func makeBody(configuration: Configuration) -> some View { Plate(configuration: configuration) }
+}
+
 /// A line of text the remote can land on, so the list scrolls.
 private struct FocusRow: ViewModifier {
     @FocusState private var focused: Bool

@@ -100,18 +100,8 @@ struct MatchListView: View {
         var parts = ["共 \(model.matches.count) 场"]
         let live = model.liveCount
         if live > 0 { parts.append("\(live) 场进行中") }
-        if model.hotCount > 0 { parts.append("\(model.hotCount) 场热门") }
-        if let updated = model.lastUpdated {
-            parts.append("赛程 \(Self.clockFormatter.string(from: updated))")
-        }
         return parts.joined(separator: " · ")
     }
-
-    private static let clockFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
 
     /// Search, refresh and settings sit on the same row as the category chips
     /// on purpose. Parked in the header's top-right corner they rendered fine
