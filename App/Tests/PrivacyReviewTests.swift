@@ -25,6 +25,15 @@ final class PrivacyReviewTests: XCTestCase {
         XCTAssertEqual(FaceMark.counted([owner, peeking]), [0, 1])
         let shoulder = FaceMark(box: CGRect(x: 0.57, y: 0.22, width: 0.16, height: 0.21), confidence: 0.8)
         XCTAssertEqual(FaceMark.counted([owner, shoulder]), [0, 1])
+        // Over the shoulder, partly hidden by the owner's head: a clear owner
+        // face never swallows it, whichever of the two is surer.
+        let overShoulder = CGRect(x: 0.52, y: 0.28, width: 0.15, height: 0.2)
+        for (first, second) in [(0.85, 0.6), (0.6, 0.85), (0.85, 0.85)] as [(Float, Float)] {
+            XCTAssertEqual(FaceMark.counted([FaceMark(box: owner.box, confidence: first),
+                                             FaceMark(box: overShoulder, confidence: second)]), [0, 1])
+        }
+        // The same clear face reported twice is still one.
+        XCTAssertEqual(FaceMark.counted([owner, FaceMark(box: owner.box.insetBy(dx: 0.01, dy: 0.01), confidence: 0.8)]), [0])
         XCTAssertEqual(FaceMark.counted([FaceMark(box: owner.box, confidence: 0.4)]), [])
     }
 

@@ -14,15 +14,22 @@ struct FaceMark: Codable, Equatable {
     init(_ face: VNFaceObservation) { self.init(box: face.boundingBox, confidence: face.confidence) }
 
     /// The detector can box one bowed or half-hidden head twice (the cap's brim
-    /// and the lower face). Two people's faces hardly overlap on camera, so
-    /// boxes of similar size sharing a fifth of the smaller one are one face;
-    /// a much smaller box has to lie mostly inside the larger.
-    static func isSameFace(_ a: CGRect, _ b: CGRect) -> Bool {
-        let shared = a.intersection(b)
-        let small = min(a.width * a.height, b.width * b.height), large = max(a.width * a.height, b.width * b.height)
+    /// and the lower face), and is then unsure of both: only two unsure boxes of
+    /// similar size may merge on a fifth of overlap. Next to a clearly seen face
+    /// an overlapping one can be someone looking over the shoulder, so it has to
+    /// lie mostly inside to be dropped.
+    static func isSameFace(_ a: FaceMark, _ b: FaceMark) -> Bool {
+        let shared = a.box.intersection(b.box)
+        let areas = [a.box.width * a.box.height, b.box.width * b.box.height]
+        let small = areas.min()!, large = areas.max()!
         guard !shared.isNull, small > 0 else { return false }
-        return shared.width * shared.height / small >= (small / large >= 0.5 ? 0.2 : 0.6)
+        let split = max(a.confidence, b.confidence) < clearConfidence && small / large >= 0.5
+        return shared.width * shared.height / small >= (split ? 0.2 : 0.6)
     }
+
+    /// From here up the detector plainly sees a face. The recorded double boxes
+    /// were at 0.60 to 0.64, the owner facing the screen mostly above 0.8.
+    static let clearConfidence: Float = 0.7
 
     /// Indices of the faces that count: sure enough, and one per head, the
     /// surest box of each.
@@ -30,7 +37,7 @@ struct FaceMark: Codable, Equatable {
         var kept: [Int] = []
         for index in marks.indices.sorted(by: { marks[$0].confidence > marks[$1].confidence })
         where marks[index].confidence >= OwnerFaceDetector.minimumConfidence
-            && !kept.contains(where: { isSameFace(marks[$0].box, marks[index].box) }) {
+            && !kept.contains(where: { isSameFace(marks[$0], marks[index]) }) {
             kept.append(index)
         }
         return kept.sorted()
